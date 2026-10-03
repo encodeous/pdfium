@@ -349,6 +349,15 @@ bool CPDF_PageImageCache::Entry::IsCacheValid(
   if (!cached_set_max_size_required_) {
     return true;
   }
+  // AirPDF: a decode at the image's full size suits any device size; only a
+  // decode at reduced resolution (JPEG and JPEG 2000 levels skipped in
+  // CPDF_DIB::StartLoadDIBBase) can be too small. Without this, every image
+  // smaller than the bitmap being rendered (a tile, a page) is decoded again
+  // on every render.
+  if (cached_bitmap_->GetWidth() >= image_->GetPixelWidth() &&
+      cached_bitmap_->GetHeight() >= image_->GetPixelHeight()) {
+    return true;
+  }
   if (max_size_required.width == 0 && max_size_required.height == 0) {
     return false;
   }
