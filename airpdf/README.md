@@ -77,8 +77,8 @@ airpdf/release.sh --dist <dist> --seed mm      # --dry-run first to see the note
 It checks the checksum and that the build is of a committed tree on `airpdf/chromium-<n>`, tags it, pushes the
 branch and tag, creates the release, and moves `main` to it. `--seed <host>` copies the zip into that Mac's AirPDF
 download cache (`~/Library/Caches/airpdf/pdfium/<sha256>.zip`; `local` for this Mac), so AirPDF finds the new pin
-there without downloading. While this repository is private and the build Mac has no GitHub login, that is how
-AirPDF's checkouts on it get a new release.
+there without downloading: the way to give a Mac without a GitHub login a new release while this repository is
+private (AirPDF otherwise downloads it with `gh release download`).
 
 ## Rolling
 

@@ -70,7 +70,10 @@ notes=$(mktemp)
   sed -n '/^version:/,$p' $dist/BUILD_INFO
   print '```'
   print
-  print "Licences: PDFium is BSD 3-Clause. It includes Abseil, Anti-Grain Geometry 2.3, fast_float, FreeType, ICU, Little CMS, libjpeg-turbo, OpenJPEG, libpng, LLVM libc, simdutf and zlib; their licences are in \`LICENSES.txt\` and in the zip (\`licenses/\` and each framework's resources)."
+  # The components and licences: the LICENSES list of the build.sh that made the build.
+  print "Licences (full texts in \`LICENSES.txt\`, and in the zip's \`licenses/\` and each framework's resources):"
+  print
+  g show "${commit}:airpdf/build.sh" | sed -nE 's/^  "[^|]*\|[^|]*\|([^|]*)\|([^"]*)"$/- \1: \2/p'
 } > $notes
 
 print "release $tag: $commit, $zip ($sha)"
@@ -82,7 +85,7 @@ if (( dry )); then
 fi
 
 g tag -a $tag $commit -m "PDFium for AirPDF $tag ($BRANCH at ${COMMIT:0:12}, build $number)"
-g push -q origin $commit:refs/heads/$OURS refs/tags/$tag
+g push -q origin "${commit}:refs/heads/$OURS" "refs/tags/$tag"
 gh release create $tag -R $REPO --verify-tag --title $tag --notes-file $notes \
   $zip $zip.sha256 $dist/LICENSES.txt $dist/BUILD_INFO
 rm -f $notes
@@ -91,12 +94,12 @@ rm -f $notes
 old=$(g rev-parse origin/main)
 idx=$(mktemp -u)
 GIT_INDEX_FILE=$idx g read-tree $commit
-GIT_INDEX_FILE=$idx g update-index --cacheinfo 100644,$(g rev-parse $commit:airpdf/README.md),README.md
+GIT_INDEX_FILE=$idx g update-index --cacheinfo 100644,$(g rev-parse "${commit}:airpdf/README.md"),README.md
 tree=$(GIT_INDEX_FILE=$idx g write-tree)
 rm -f $idx
 if [[ $tree != $(g rev-parse "$old^{tree}") ]]; then
   new=$(g commit-tree $tree -p $old -p $commit -m "Release $tag")
-  g push -q origin $new:refs/heads/main
+  g push -q origin "${new}:refs/heads/main"
   print "main: $new"
 fi
 
