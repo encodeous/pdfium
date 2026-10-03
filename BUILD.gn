@@ -277,6 +277,14 @@ shared_library("pdfium") {
       "CoreFoundation.framework",
     ]
   }
+
+  # Fork: iOS links the frameworks the Core Graphics platform needs.
+  if (is_ios) {
+    frameworks = [
+      "CoreFoundation.framework",
+      "CoreGraphics.framework",
+    ]
+  }
 }
 
 if (pdf_enable_freetype) {
