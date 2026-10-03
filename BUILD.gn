@@ -227,7 +227,8 @@ group("pdfium_public_headers") {
   ]
 }
 
-component("pdfium") {
+# AirPDF: always a dynamic library (libpdfium.dylib), as the prebuilt releases ship it.
+shared_library("pdfium") {
   output_name = "pdfium"
   libs = []
   configs += [ ":pdfium_strict_config" ]
@@ -274,11 +275,6 @@ component("pdfium") {
     ]
   }
 
-  if (pdf_is_complete_lib) {
-    static_component_type = "static_library"
-    complete_static_lib = true
-    configs -= [ "//build/config/compiler:thin_archive" ]
-  }
 }
 
 # Targets below this are only visible within this file.
