@@ -246,6 +246,7 @@ ByteStringView CPDF_ToUnicodeMap::HandleBeginBFRange(
   ranges.reserve(expected_count);
 
   ByteStringView word;
+  uint64_t crossing_codes = 0;
   while (true) {
     word = parser.GetWord();
     if (word.IsEmpty() || word == "endbfrange") {
@@ -270,13 +271,35 @@ ByteStringView CPDF_ToUnicodeMap::HandleBeginBFRange(
 
     uint32_t lowcode = lowcode_opt.value();
     uint32_t highcode = (lowcode & 0xffffff00) | (highcode_opt.value() & 0xff);
-    if (lowcode > kCidLimit || highcode > kCidLimit || lowcode > highcode) {
+    // AirPDF: a range whose ends differ in more than the last byte (which the
+    // spec forbids, but Core Graphics writes for large CJK subsets, and
+    // PDFKit, Preview and poppler read) keeps its real end when each code
+    // maps to one value or to an explicit array, instead of invalidating
+    // the whole block. Crossing ranges cover at most 64K codes per block, so
+    // a block can't build larger maps than one full range would.
+    const uint32_t real_highcode = highcode_opt.value();
+    const bool crosses = lowcode < real_highcode &&
+                         real_highcode <= kCidLimit &&
+                         (lowcode >> 8) != (real_highcode >> 8);
+    if (!crosses &&
+        (lowcode > kCidLimit || highcode > kCidLimit || lowcode > highcode)) {
       is_valid = false;
       continue;
     }
 
     word = parser.GetWord();
     ByteStringView start = word;
+    if (crosses) {
+      crossing_codes += real_highcode - lowcode + 1;
+      const bool single =
+          start != "[" && StringToWideString(start).GetLength() == 1;
+      if ((start == "[" || single) && crossing_codes <= kCidLimit + 1) {
+        highcode = real_highcode;
+      } else if (lowcode > highcode) {
+        is_valid = false;
+        continue;
+      }
+    }
     if (start == "[") {
       CodeWordRange range;
       range.low_code = lowcode;
