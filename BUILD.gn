@@ -275,6 +275,14 @@ shared_library("pdfium") {
     ]
   }
 
+  # AirPDF: iOS links the frameworks the Core Graphics platform needs.
+  if (is_ios) {
+    frameworks = [
+      "CoreFoundation.framework",
+      "CoreGraphics.framework",
+    ]
+  }
+
 }
 
 # Targets below this are only visible within this file.
