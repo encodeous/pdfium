@@ -701,6 +701,16 @@ FPDF_EXPORT FPDF_FONT FPDF_CALLCONV FPDFTextObj_GetFont(FPDF_PAGEOBJECT text) {
   return FPDFFontFromCPDFFont(pTextObj->GetFont());
 }
 
+FPDF_EXPORT int FPDF_CALLCONV
+FPDFTextObj_CountCharCodes(FPDF_PAGEOBJECT text_object) {
+  CPDF_TextObject* pTextObj = CPDFTextObjectFromFPDFPageObject(text_object);
+  if (!pTextObj) {
+    return -1;
+  }
+
+  return fxcrt::CollectionSize<int>(pTextObj->GetCharCodes());
+}
+
 FPDF_EXPORT size_t FPDF_CALLCONV FPDFFont_GetBaseFontName(FPDF_FONT font,
                                                           char* buffer,
                                                           size_t length) {

@@ -3276,6 +3276,19 @@ TEST_F(FPDFEditEmbedderTest, GlyphPaths) {
   EXPECT_EQ(FPDF_SEGMENT_BEZIERTO, FPDFPathSegment_GetType(segment));
 }
 
+TEST_F(FPDFEditEmbedderTest, TextObjectCharCodes) {
+  EXPECT_EQ(-1, FPDFTextObj_CountCharCodes(nullptr));
+
+  ASSERT_TRUE(OpenDocument("hello_world.pdf"));
+  ScopedPage page = LoadScopedPage(0);
+  ASSERT_TRUE(page);
+
+  // "Hello, world!", then "Goodbye, world!".
+  FPDF_PAGEOBJECT text = FPDFPage_GetObject(page.get(), 0);
+  ASSERT_TRUE(text);
+  EXPECT_EQ(13, FPDFTextObj_CountCharCodes(text));
+}
+
 TEST_F(FPDFEditEmbedderTest, FormGetObjects) {
   ASSERT_TRUE(OpenDocument("form_object.pdf"));
   ScopedPage page = LoadScopedPage(0);

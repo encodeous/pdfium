@@ -1587,6 +1587,15 @@ FPDFTextObj_GetRenderedBitmap(FPDF_DOCUMENT document,
 FPDF_EXPORT FPDF_FONT FPDF_CALLCONV FPDFTextObj_GetFont(FPDF_PAGEOBJECT text);
 
 // Experimental API.
+// Get the number of character codes of a text object: one per glyph it shows.
+//
+// text_object - the handle to the text object.
+//
+// Returns the number of character codes, or -1 on failure.
+FPDF_EXPORT int FPDF_CALLCONV
+FPDFTextObj_CountCharCodes(FPDF_PAGEOBJECT text_object);
+
+// Experimental API.
 // Get the base name of a font.
 //
 // font   - the handle to the font object.

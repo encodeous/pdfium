@@ -278,6 +278,7 @@ int CheckPDFiumCApi() {
     CHK(FPDFPath_LineTo);
     CHK(FPDFPath_MoveTo);
     CHK(FPDFPath_SetDrawMode);
+    CHK(FPDFTextObj_CountCharCodes);
     CHK(FPDFTextObj_GetFont);
     CHK(FPDFTextObj_GetFontSize);
     CHK(FPDFTextObj_GetRenderedBitmap);
