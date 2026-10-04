@@ -30,6 +30,12 @@ Our changes (see each commit for the details):
 5. **Reuse a full-size image decode whatever the bitmap's size.** Upstream decodes an image again on every render
    into a bitmap larger than the image (high-resolution tiles); 1.41× faster transparency tiles in AirPDF, same
    pixels. With a unit test, `CPDFPageImageCacheTest.FullSizeDecodeIsReusedForLargerBitmaps`.
+6. **Expose character codes and glyph indices, and glyph paths by index**: `FPDFText_GetCharCode`,
+   `FPDFTextObj_CountCharCodes`, `FPDFTextObj_GetCharCode`, `FPDFFont_GetGlyphIndex` and
+   `FPDFFont_GetGlyphPathByIndex`, so text can be redrawn as vectors from the glyphs PDFium draws, also ligatures
+   and subset CJK glyphs that `FPDFFont_GetGlyphPath`'s Unicode lookup misses. With embedder tests,
+   `FPDFTextEmbedderTest.GetCharCode`, `FPDFEditEmbedderTest.GlyphPathsByIndex` and
+   `FPDFEditEmbedderTest.TextObjectCharCodes`.
 
 ## Building
 
