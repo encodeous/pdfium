@@ -1,27 +1,27 @@
 #!/bin/zsh
-# Publishes a build from airpdf/build.sh as a GitHub release of encodeous/pdfium, named chromium-<branch>-<n>
+# Publishes a build from paperlark/build.sh as a GitHub release of encodeous/pdfium, named chromium-<branch>-<n>
 # (the upstream branch number and our build number on it, from 1). Run it where gh is logged in and this
-# repository can be pushed, with the build's dist/ copied there. See airpdf/README.md.
+# repository can be pushed, with the build's dist/ copied there. See paperlark/README.md.
 #
-#   airpdf/release.sh [--dist <dir>] [--number <n>] [--seed <host>]… [--dry-run]
+#   paperlark/release.sh [--dist <dir>] [--number <n>] [--seed <host>]… [--dry-run]
 #
 #   --dist <dir>     build.sh's dist/ (default: ../dist next to this checkout)
 #   --number <n>     the build number (default: one more than the last chromium-<branch>-* tag)
-#   --seed <host>    also copy the zip into that Mac's AirPDF download cache
-#                    (~/Library/Caches/airpdf/pdfium/<sha256>.zip), so AirPDF's scripts/fetch-pdfium.sh finds it
+#   --seed <host>    also copy the zip into that Mac's Paperlark download cache
+#                    (~/Library/Caches/paperlark/pdfium/<sha256>.zip), so Paperlark's scripts/fetch-pdfium.sh finds it
 #                    without downloading; "local" seeds this Mac. Repeatable.
 #   --dry-run        check everything and print the release notes; push and publish nothing
 #
-# It checks that the zip matches its checksum and that the build is of a committed tree on airpdf/chromium-<branch>,
+# It checks that the zip matches its checksum and that the build is of a committed tree on paperlark/chromium-<branch>,
 # tags that commit, pushes the branch and the tag, creates the release with the zip, its checksum, LICENSES.txt and
 # BUILD_INFO, and moves main to the release: a merge of the previous main and the release commit, with
-# airpdf/README.md as the top-level README.md.
+# paperlark/README.md as the top-level README.md.
 set -euo pipefail
 SRC=${0:A:h:h}
 REPO=encodeous/pdfium
 source ${0:A:h}/UPSTREAM
 NUM=${BRANCH#chromium/}
-OURS=airpdf/chromium-$NUM
+OURS=paperlark/chromium-$NUM
 dist=${SRC:h}/dist number= dry=0 seeds=()
 while (( $# )); do
   case $1 in
@@ -29,14 +29,14 @@ while (( $# )); do
     --number) number=$2; shift 2 ;;
     --seed) seeds+=($2); shift 2 ;;
     --dry-run) dry=1; shift ;;
-    *) print -u2 "usage: airpdf/release.sh [--dist <dir>] [--number <n>] [--seed <host>]… [--dry-run]"; exit 2 ;;
+    *) print -u2 "usage: paperlark/release.sh [--dist <dir>] [--number <n>] [--seed <host>]… [--dry-run]"; exit 2 ;;
   esac
 done
 die() { print -ru2 -- "release: $*"; exit 1; }
 g() { git -C $SRC "$@"; }
 
 zip=$dist/PDFium.xcframework.zip
-for f in $zip $zip.sha256 $dist/LICENSES.txt $dist/BUILD_INFO; do [[ -f $f ]] || die "$f is missing (airpdf/build.sh build)"; done
+for f in $zip $zip.sha256 $dist/LICENSES.txt $dist/BUILD_INFO; do [[ -f $f ]] || die "$f is missing (paperlark/build.sh build)"; done
 sha=$(shasum -a 256 $zip | cut -d' ' -f1)
 [[ $sha == $(cut -d' ' -f1 $zip.sha256) ]] || die "$zip doesn't match its .sha256"
 commit=$(awk '/^commit:/{print $2; exit}' $dist/BUILD_INFO)
@@ -56,11 +56,11 @@ tag=chromium-$NUM-$number
 
 notes=$(mktemp)
 {
-  print "PDFium for AirPDF: upstream \`$BRANCH\` (Chrome $MILESTONE) at [\`${COMMIT:0:12}\`](https://pdfium.googlesource.com/pdfium/+/$COMMIT), plus our changes:"
+  print "PDFium for Paperlark: upstream \`$BRANCH\` (Chrome $MILESTONE) at [\`${COMMIT:0:12}\`](https://pdfium.googlesource.com/pdfium/+/$COMMIT), plus our changes:"
   print
-  g log --reverse --format="- [\`%h\`](https://github.com/$REPO/commit/%H) %s" $COMMIT..$commit -- . ':!airpdf'
+  g log --reverse --format="- [\`%h\`](https://github.com/$REPO/commit/%H) %s" $COMMIT..$commit -- . ':!paperlark'
   print
-  print "Built from [\`${commit:0:12}\`](https://github.com/$REPO/commit/$commit) on \`$OURS\` with \`airpdf/build.sh\`."
+  print "Built from [\`${commit:0:12}\`](https://github.com/$REPO/commit/$commit) on \`$OURS\` with \`paperlark/build.sh\`."
   print
   print "**PDFium.xcframework.zip**: SHA-256 \`$sha\`"
   print
@@ -73,7 +73,7 @@ notes=$(mktemp)
   # The components and licences: the LICENSES list of the build.sh that made the build.
   print "Licences (full texts in \`LICENSES.txt\`, and in the zip's \`licenses/\` and each framework's resources):"
   print
-  g show "${commit}:airpdf/build.sh" | sed -nE 's/^  "[^|]*\|[^|]*\|([^|]*)\|([^"]*)"$/- \1: \2/p'
+  g show "${commit}:paperlark/build.sh" | sed -nE 's/^  "[^|]*\|[^|]*\|([^|]*)\|([^"]*)"$/- \1: \2/p'
 } > $notes
 
 print "release $tag: $commit, $zip ($sha)"
@@ -84,7 +84,7 @@ if (( dry )); then
   exit 0
 fi
 
-g tag -a $tag $commit -m "PDFium for AirPDF $tag ($BRANCH at ${COMMIT:0:12}, build $number)"
+g tag -a $tag $commit -m "PDFium for Paperlark $tag ($BRANCH at ${COMMIT:0:12}, build $number)"
 g push -q origin "${commit}:refs/heads/$OURS" "refs/tags/$tag"
 gh release create $tag -R $REPO --verify-tag --title $tag --notes-file $notes \
   $zip $zip.sha256 $dist/LICENSES.txt $dist/BUILD_INFO
@@ -94,7 +94,7 @@ rm -f $notes
 old=$(g rev-parse origin/main)
 idx=$(mktemp -u)
 GIT_INDEX_FILE=$idx g read-tree $commit
-GIT_INDEX_FILE=$idx g update-index --cacheinfo 100644,$(g rev-parse "${commit}:airpdf/README.md"),README.md
+GIT_INDEX_FILE=$idx g update-index --cacheinfo 100644,$(g rev-parse "${commit}:paperlark/README.md"),README.md
 tree=$(GIT_INDEX_FILE=$idx g write-tree)
 rm -f $idx
 if [[ $tree != $(g rev-parse "$old^{tree}") ]]; then
@@ -105,11 +105,11 @@ fi
 
 for host in $seeds; do
   if [[ $host == local ]]; then
-    mkdir -p ~/Library/Caches/airpdf/pdfium && cp $zip ~/Library/Caches/airpdf/pdfium/$sha.zip
+    mkdir -p ~/Library/Caches/paperlark/pdfium && cp $zip ~/Library/Caches/paperlark/pdfium/$sha.zip
   else
-    ssh $host 'mkdir -p ~/Library/Caches/airpdf/pdfium'
-    scp -q $zip "$host:Library/Caches/airpdf/pdfium/$sha.zip"
-    [[ $(ssh $host "shasum -a 256 ~/Library/Caches/airpdf/pdfium/$sha.zip" | cut -d' ' -f1) == $sha ]] || die "seeding $host failed"
+    ssh $host 'mkdir -p ~/Library/Caches/paperlark/pdfium'
+    scp -q $zip "$host:Library/Caches/paperlark/pdfium/$sha.zip"
+    [[ $(ssh $host "shasum -a 256 ~/Library/Caches/paperlark/pdfium/$sha.zip" | cut -d' ' -f1) == $sha ]] || die "seeding $host failed"
   fi
   print "seeded $host"
 done

@@ -1,8 +1,8 @@
-# PDFium for AirPDF
+# PDFium for Paperlark
 
-This is AirPDF's build of [PDFium](https://pdfium.googlesource.com/pdfium/), Google's
+This is Paperlark's build of [PDFium](https://pdfium.googlesource.com/pdfium/), Google's
 PDF library (the one in Chrome). It is PDFium's own repository, with its full history, plus a few changes of ours
-as ordinary commits, and the scripts that build and publish the binaries AirPDF links. We don't send these changes
+as ordinary commits, and the scripts that build and publish the binaries Paperlark links. We don't send these changes
 upstream.
 
 ## Branches
@@ -11,12 +11,12 @@ upstream.
 | --- | --- |
 | `chromium/<n>` | Upstream's release branches, as they are on pdfium.googlesource.com (only the ones we build on). |
 | `upstream/main` | Upstream's `main`, as of the last roll. |
-| `airpdf/chromium-<n>` | Upstream `chromium/<n>` plus our changes, one commit each, and this `airpdf/` directory. Releases are built from it. |
+| `paperlark/chromium-<n>` | Upstream `chromium/<n>` plus our changes, one commit each, and this `paperlark/` directory. Releases are built from it. |
 | `main` | The latest release: its tree, with this README as the top-level `README.md` (upstream's README is on the other branches). |
 
-Current: **`airpdf/chromium-8076`**, on upstream `chromium/8076` (Chrome 156) at
+Current: **`paperlark/chromium-8076`**, on upstream `chromium/8076` (Chrome 156) at
 [`8ca5b735df42`](https://pdfium.googlesource.com/pdfium/+/8ca5b735df4263f43c830479b78213854a392c22) (2026-09-25).
-`airpdf/UPSTREAM` pins the branch and commit.
+`paperlark/UPSTREAM` pins the branch and commit.
 
 Our changes (see each commit for the details):
 
@@ -28,7 +28,7 @@ Our changes (see each commit for the details):
 3. **Let gn gen for iOS run without `ios_automatically_manage_certs`**, which Chromium's `build/` no longer declares.
 4. **Build the Core Graphics platform and its frameworks on iOS** (upstream wires them only for macOS).
 5. **Reuse a full-size image decode whatever the bitmap's size.** Upstream decodes an image again on every render
-   into a bitmap larger than the image (high-resolution tiles); 1.41× faster transparency tiles in AirPDF, same
+   into a bitmap larger than the image (high-resolution tiles); 1.41× faster transparency tiles in Paperlark, same
    pixels. With a unit test, `CPDFPageImageCacheTest.FullSizeDecodeIsReusedForLargerBitmaps`.
 6. **Expose character codes and glyph indices, and glyph paths by index**: `FPDFText_GetCharCode`,
    `FPDFTextObj_CountCharCodes`, `FPDFTextObj_GetCharCode`, `FPDFFont_GetGlyphIndex` and
@@ -43,8 +43,8 @@ On a Mac with Xcode and about 5 GB of free disk:
 
 ```bash
 mkdir pdfium-build && cd pdfium-build
-git clone -b airpdf/chromium-8076 https://github.com/encodeous/pdfium.git pdfium   # the directory must be "pdfium"
-PDFIUM_BUILD_HERE=1 pdfium/airpdf/build.sh all
+git clone -b paperlark/chromium-8076 https://github.com/encodeous/pdfium.git pdfium   # the directory must be "pdfium"
+PDFIUM_BUILD_HERE=1 pdfium/paperlark/build.sh all
 ```
 
 `build.sh sync` clones depot_tools, writes `.gclient` and runs `gclient sync` for PDFium's DEPS (third-party code
@@ -52,9 +52,9 @@ and the toolchain, all from Google, pinned by DEPS); it never touches the checko
 the checked-out tree for `mac-arm64`, `mac-x64`, `ios-device-arm64` and `ios-simulator-arm64` and packages
 `dist/PDFium.xcframework.zip` (with `PDFium.xcframework`, `licenses/` and `BUILD_INFO`), its `.sha256`,
 `LICENSES.txt` and `BUILD_INFO`. `build.sh unittests [<gtest filter>]` builds and runs PDFium's `pdfium_unittests`
-for mac-arm64. AirPDF builds it on its build Mac (mm, `~/pdfium-build`): about 2 minutes for the first sync and
+for mac-arm64. Paperlark builds it on its build Mac (mm, `~/pdfium-build`): about 2 minutes for the first sync and
 4 for a clean build; a change to one file rebuilds in seconds. The script refuses to run unless
-`PDFIUM_BUILD_HERE=1` (or `AIRPDF_BUILD_HOST=none`, which AirPDF's remote scripts set on the build Mac).
+`PDFIUM_BUILD_HERE=1` (or `PAPERLARK_BUILD_HOST=none`, which Paperlark's remote scripts set on the build Mac).
 
 gn args (all platforms): `is_debug=false is_component_build=false pdf_is_standalone=true pdf_enable_v8=false
 pdf_enable_xfa=false pdf_use_partition_alloc=false clang_use_chrome_plugins=false treat_warnings_as_errors=false
@@ -70,21 +70,21 @@ The frameworks are signed ad hoc; an app signs its embedded copy with its own id
 
 Releases are named **`chromium-<n>-<build>`**: the upstream branch number and our build number on it, from 1
 (`chromium-8076-1`, `chromium-8076-2` after a change of ours or an upstream fix on the same branch,
-`chromium-8085-1` after a roll). The tag points at the commit on `airpdf/chromium-<n>` the release was built from.
+`chromium-8085-1` after a roll). The tag points at the commit on `paperlark/chromium-<n>` the release was built from.
 Assets: `PDFium.xcframework.zip`, `PDFium.xcframework.zip.sha256`, `LICENSES.txt` and `BUILD_INFO` (commit,
-upstream, our changes, toolchain, gn args). AirPDF's `scripts/fetch-pdfium.sh` pins a release by tag and SHA-256.
+upstream, our changes, toolchain, gn args). Paperlark's `scripts/fetch-pdfium.sh` pins a release by tag and SHA-256.
 
 To publish a build, copy its `dist/` to a Mac where `gh` is logged in and this repository is cloned, then:
 
 ```bash
-airpdf/release.sh --dist <dist> --seed mm      # --dry-run first to see the notes
+paperlark/release.sh --dist <dist> --seed mm      # --dry-run first to see the notes
 ```
 
-It checks the checksum and that the build is of a committed tree on `airpdf/chromium-<n>`, tags it, pushes the
-branch and tag, creates the release, and moves `main` to it. `--seed <host>` copies the zip into that Mac's AirPDF
-download cache (`~/Library/Caches/airpdf/pdfium/<sha256>.zip`; `local` for this Mac), so AirPDF finds the new pin
+It checks the checksum and that the build is of a committed tree on `paperlark/chromium-<n>`, tags it, pushes the
+branch and tag, creates the release, and moves `main` to it. `--seed <host>` copies the zip into that Mac's Paperlark
+download cache (`~/Library/Caches/paperlark/pdfium/<sha256>.zip`; `local` for this Mac), so Paperlark finds the new pin
 there without downloading: the way to give a Mac without a GitHub login a new release while this repository is
-private (AirPDF otherwise downloads it with `gh release download`).
+private (Paperlark otherwise downloads it with `gh release download`).
 
 ## Rolling
 
@@ -106,21 +106,21 @@ Steps, for branch `<n>` (here 8085):
 git remote add upstream https://pdfium.googlesource.com/pdfium   # once
 git fetch upstream main chromium/8085
 git push origin upstream/main:refs/heads/upstream/main upstream/chromium/8085:refs/heads/chromium/8085
-git switch -c airpdf/chromium-8085 airpdf/chromium-8076
-git rebase --onto upstream/chromium/8085 $(sed -n 's/^COMMIT=//p' airpdf/UPSTREAM)
+git switch -c paperlark/chromium-8085 paperlark/chromium-8076
+git rebase --onto upstream/chromium/8085 $(sed -n 's/^COMMIT=//p' paperlark/UPSTREAM)
 # Fix any commit that no longer applies; drop one that upstream made unnecessary.
-# Update airpdf/UPSTREAM (BRANCH, COMMIT = upstream/chromium/8085's head, MILESTONE) and the "Current" lines above,
+# Update paperlark/UPSTREAM (BRANCH, COMMIT = upstream/chromium/8085's head, MILESTONE) and the "Current" lines above,
 # and commit that.
-git push origin airpdf/chromium-8085
+git push origin paperlark/chromium-8085
 ```
 
-Then on the build Mac: check out the new branch in `~/pdfium-build/pdfium`, `airpdf/build.sh all` (a roll needs a
-fresh sync, about 2 minutes, and a clean build, about 4), `airpdf/build.sh unittests`, and AirPDF's checks with the
-build (`AIRPDF_PDFIUM_FROM=~/pdfium-build/dist`: `scripts/test.sh` with the test corpora, whose `CorpusTests`
+Then on the build Mac: check out the new branch in `~/pdfium-build/pdfium`, `paperlark/build.sh all` (a roll needs a
+fresh sync, about 2 minutes, and a clean build, about 4), `paperlark/build.sh unittests`, and Paperlark's checks with the
+build (`PAPERLARK_PDFIUM_FROM=~/pdfium-build/dist`: `scripts/test.sh` with the test corpora, whose `CorpusTests`
 compare PDFium's renders against its own expected PNGs, `scripts/build-app.sh` and `scripts/selftest.sh`). Then
-`release.sh`, and pin the new tag and SHA-256 in AirPDF's `scripts/fetch-pdfium.sh`.
+`release.sh`, and pin the new tag and SHA-256 in Paperlark's `scripts/fetch-pdfium.sh`.
 
-An upstream fix on the same branch: fetch `chromium/<n>`, push it, rebase `airpdf/chromium-<n>` onto it, update
+An upstream fix on the same branch: fetch `chromium/<n>`, push it, rebase `paperlark/chromium-<n>` onto it, update
 `COMMIT`, force-push the branch (earlier release tags keep their commits), build and release `chromium-<n>-<build+1>`.
 
 Each roll brings the branch's pinned Clang and `build/`: `use_lld=false` and the two iOS changes are the parts most
@@ -151,4 +151,4 @@ with every release (`LICENSES.txt`, and `licenses/` in the zip and in each frame
 That is what `gn desc out/<platform> //:pdfium deps --all` lists for this configuration (no XFA, V8, Skia or Rust,
 so no libpng, libtiff or simdutf); check it on every roll and keep `LICENSES` in `build.sh` in step.
 
-The scripts in `airpdf/` are under PDFium's BSD 3-Clause licence too.
+The scripts in `paperlark/` are under PDFium's BSD 3-Clause licence too.
