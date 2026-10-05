@@ -904,7 +904,15 @@ FPDF_EXPORT void FPDF_CALLCONV FPDF_ClosePage(FPDF_PAGE page) {
   // This will delete the PageView object corresponding to |pPage|. We must
   // cleanup the PageView before releasing the reference on |pPage| as it will
   // attempt to reset the PageView during destruction.
-  pPage->AsPDFPage()->ClearView();
+  CPDF_Page* pdf_page = pPage->AsPDFPage();
+  pdf_page->ClearView();
+
+  // With the page gone, the fonts only it used can go too.
+  CPDF_Document* document = pdf_page->GetDocument();
+  pPage.Reset();
+  if (document) {
+    CPDF_DocPageData::FromDocument(document)->PurgeUnusedFonts();
+  }
 }
 
 FPDF_EXPORT void FPDF_CALLCONV FPDF_CloseDocument(FPDF_DOCUMENT document) {
