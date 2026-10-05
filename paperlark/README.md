@@ -36,6 +36,12 @@ Our changes (see each commit for the details):
    and subset CJK glyphs that `FPDFFont_GetGlyphPath`'s Unicode lookup misses. With embedder tests,
    `FPDFTextEmbedderTest.GetCharCode`, `FPDFEditEmbedderTest.GlyphPathsByIndex` and
    `FPDFEditEmbedderTest.TextObjectCharCodes`.
+7. **Let fonts no page uses go, and share embedded font programs between fonts.** Upstream keeps every font a
+   document has loaded until it closes, each with its own copy of the font program (and on Apple a Core Graphics
+   font): a book whose pages each have their own font dictionaries for the same programs grew 4.8 GB in 300 pages.
+   `FPDF_ClosePage` now releases the embedded fonts nothing else uses (keeping the most recent within 8 MB of font
+   programs), and fonts made from one program share the document's decoded copy. With embedder tests,
+   `FPDFViewEmbedderTest.ClosingPagesReleasesTheirFonts` and `RecentlyUsedFontsStayWithinTheBudget`.
 
 ## Building
 
