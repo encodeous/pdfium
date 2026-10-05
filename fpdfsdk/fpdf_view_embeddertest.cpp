@@ -13,11 +13,14 @@
 #include <vector>
 
 #include "build/build_config.h"
+#include "core/fpdfapi/font/cpdf_font.h"
+#include "core/fpdfapi/page/cpdf_docpagedata.h"
 #include "core/fpdfapi/parser/cpdf_document.h"
 #include "core/fxge/cfx_gemodule.h"
 #include "fpdfsdk/cpdfsdk_helpers.h"
 #include "fpdfsdk/fpdf_view_c_api_test.h"
 #include "public/cpp/fpdf_scopers.h"
+#include "public/fpdf_edit.h"
 #include "public/fpdfview.h"
 #include "testing/embedder_test.h"
 #include "testing/embedder_test_constants.h"
@@ -2177,4 +2180,85 @@ TEST_F(FPDFViewEmbedderTest, DocumentVersionInCatalog) {
   int version;
   EXPECT_TRUE(FPDF_GetFileVersion(document(), &version));
   EXPECT_EQ(16, version);
+}
+
+namespace {
+
+// The font of page `page`'s first object, a text object.
+const CPDF_Font* FirstTextFont(FPDF_PAGE page) {
+  FPDF_PAGEOBJECT text = FPDFPage_GetObject(page, 0);
+  return text ? CPDFFontFromFPDFFont(FPDFTextObj_GetFont(text)) : nullptr;
+}
+
+}  // namespace
+
+// Each page has its own font dictionary for the same embedded font program:
+// the fonts share the document's one decoded copy of it, and closing the
+// pages lets the fonts and the program go (with no budget for unused fonts),
+// after which the pages draw as before.
+TEST_F(FPDFViewEmbedderTest, ClosingPagesReleasesTheirFonts) {
+  ASSERT_TRUE(OpenDocument("shared_font_program.pdf"));
+  CPDF_DocPageData* page_data =
+      CPDF_DocPageData::FromDocument(CPDFDocumentFromFPDFDocument(document()));
+  page_data->SetUnusedFontBudgetForTesting(0);
+
+  std::string hashes[2];
+  {
+    FPDF_PAGE page0 = LoadPage(0);
+    FPDF_PAGE page1 = LoadPage(1);
+    ASSERT_TRUE(page0);
+    ASSERT_TRUE(page1);
+    const CPDF_Font* font0 = FirstTextFont(page0);
+    const CPDF_Font* font1 = FirstTextFont(page1);
+    ASSERT_TRUE(font0);
+    ASSERT_TRUE(font1);
+    EXPECT_NE(font0, font1);
+    EXPECT_EQ(2u, page_data->GetFontCountForTesting());
+    EXPECT_EQ(1u, page_data->GetFontFileCountForTesting());
+    // One copy of the program, not one per font.
+    ASSERT_FALSE(font0->GetFont()->GetFontSpan().empty());
+    EXPECT_EQ(font0->GetFont()->GetFontSpan().data(),
+              font1->GetFont()->GetFontSpan().data());
+
+    ScopedFPDFBitmap bitmap0 = RenderLoadedPage(page0);
+    ScopedFPDFBitmap bitmap1 = RenderLoadedPage(page1);
+    hashes[0] = HashBitmap(bitmap0.get());
+    hashes[1] = HashBitmap(bitmap1.get());
+
+    UnloadPage(page0);
+    // Page 1 still uses its font, and the program.
+    EXPECT_EQ(1u, page_data->GetFontCountForTesting());
+    EXPECT_EQ(1u, page_data->GetFontFileCountForTesting());
+    UnloadPage(page1);
+    EXPECT_EQ(0u, page_data->GetFontCountForTesting());
+    EXPECT_EQ(0u, page_data->GetFontFileCountForTesting());
+  }
+
+  for (int i = 0; i < 2; ++i) {
+    FPDF_PAGE page = LoadPage(i);
+    ASSERT_TRUE(page);
+    ScopedFPDFBitmap bitmap = RenderLoadedPage(page);
+    EXPECT_EQ(hashes[i], HashBitmap(bitmap.get()));
+    UnloadPage(page);
+  }
+  EXPECT_EQ(0u, page_data->GetFontCountForTesting());
+}
+
+// With the default budget, a font no page uses stays loaded for the next page
+// that asks for it.
+TEST_F(FPDFViewEmbedderTest, RecentlyUsedFontsStayWithinTheBudget) {
+  ASSERT_TRUE(OpenDocument("shared_font_program.pdf"));
+  CPDF_DocPageData* page_data =
+      CPDF_DocPageData::FromDocument(CPDFDocumentFromFPDFDocument(document()));
+  FPDF_PAGE page = LoadPage(0);
+  ASSERT_TRUE(page);
+  const CPDF_Font* font = FirstTextFont(page);
+  ASSERT_TRUE(font);
+  UnloadPage(page);
+  EXPECT_EQ(1u, page_data->GetFontCountForTesting());
+
+  page = LoadPage(0);
+  ASSERT_TRUE(page);
+  EXPECT_EQ(font, FirstTextFont(page));
+  UnloadPage(page);
 }

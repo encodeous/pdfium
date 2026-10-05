@@ -194,6 +194,26 @@ bool CFX_Font::LoadFaceZeroFromSpan(pdfium::span<const uint8_t> src_span,
       object_tag);
 }
 
+bool CFX_Font::LoadFaceZeroFromSharedSpan(pdfium::span<const uint8_t> span,
+                                          RetainPtr<Retainable> owner,
+                                          bool force_vertical,
+                                          uint64_t object_tag) {
+  vertical_ = force_vertical;
+  object_tag_ = object_tag;
+  font_data_owner_ = owner;
+  font_data_ = span;
+  // The face keeps `owner` too (as a cache entry), for as long as a glyph
+  // cache keeps the face.
+  face_ = CFX_Face::New(std::move(owner),
+                        pdfium::MakeRetain<CFX_ReadOnlySpanStream>(span), 0);
+  if (!face_) {
+    font_data_ = {};
+    font_data_owner_.Reset();
+    return false;
+  }
+  return true;
+}
+
 bool CFX_Font::LoadFaceFromSpanStream(
     const RetainPtr<CFX_ReadOnlySpanStream>& stream,
     int face_index,
