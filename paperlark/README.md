@@ -42,6 +42,13 @@ Our changes (see each commit for the details):
    `FPDF_ClosePage` now releases the embedded fonts nothing else uses (keeping the most recent within 8 MB of font
    programs), and fonts made from one program share the document's decoded copy. With embedder tests,
    `FPDFViewEmbedderTest.ClosingPagesReleasesTheirFonts` and `RecentlyUsedFontsStayWithinTheBudget`.
+8. **Load fonts without their program for text extraction** (`FPDFText_SetTextOnlyFonts`, experimental). Set on a
+   document before its pages load, a simple font whose text its dictionary gives on its own (`/Widths`, not symbolic,
+   and `/ToUnicode` or a standard named encoding or `/Differences` names the Adobe glyph list knows) skips its
+   program: Unicode from the glyph names, each character a box of its width by the font's ascent and descent. Such a
+   document can't draw those fonts. Paperlark's indexer reads a 1,360-page book 25 % faster with it; the words are the
+   same (where a line breaks, or the order of an equation's subscripts, may differ). With the embedder test
+   `FPDFTextEmbedderTest.TextOnlyFonts` and `text_only_fonts.in`.
 
 ## Building
 
