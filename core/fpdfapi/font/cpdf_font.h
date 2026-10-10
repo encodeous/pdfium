@@ -173,7 +173,8 @@ class CPDF_Font : public Retainable, public Observable {
   virtual bool Load() = 0;
 
   void LoadUnicodeMap() const;  // logically const only.
-  void LoadFontDescriptor(const CPDF_Dictionary* font_desc);
+  void LoadFontDescriptor(const CPDF_Dictionary* font_desc,
+                          bool load_program = true);
   void CheckFontMetrics();
   bool ShouldApplyGlyphSpacingHeuristic(const CFX_Font* current_font,
                                         bool is_vertical_writing) const;
