@@ -119,7 +119,8 @@ bool CPDF_Font::HasFontWidths() const {
   return true;
 }
 
-void CPDF_Font::LoadFontDescriptor(const CPDF_Dictionary* font_desc) {
+void CPDF_Font::LoadFontDescriptor(const CPDF_Dictionary* font_desc,
+                                   bool load_program) {
   flags_ = font_desc->GetIntegerFor("Flags", pdfium::kFontStyleNonSymbolic);
   int ItalicAngle = 0;
   bool bExistItalicAngle = false;
@@ -173,6 +174,9 @@ void CPDF_Font::LoadFontDescriptor(const CPDF_Dictionary* font_desc) {
     font_bbox_.top = pBBox->GetIntegerAt(3);
   }
 
+  if (!load_program) {
+    return;
+  }
   RetainPtr<const CPDF_Stream> font_file = font_desc->GetStreamFor("FontFile");
   if (!font_file) {
     font_file = font_desc->GetStreamFor("FontFile2");

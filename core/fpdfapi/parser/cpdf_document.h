@@ -160,6 +160,11 @@ class CPDF_Document : public Observable,
   RetainPtr<CPDF_Dictionary> CreateNewPage(int iPage);
 
   void IncrementParsedPageCount() { ++parsed_page_count_; }
+
+  // Text only (FPDFText_SetTextOnlyFonts()): simple fonts whose text doesn't
+  // depend on their program are loaded without it. Set before pages load.
+  void SetTextOnlyFonts(bool text_only) { text_only_fonts_ = text_only; }
+  bool text_only_fonts() const { return text_only_fonts_; }
   uint32_t GetParsedPageCountForTesting() { return parsed_page_count_; }
 
   void SetRootForTesting(RetainPtr<CPDF_Dictionary> root);
@@ -228,6 +233,7 @@ class CPDF_Document : public Observable,
 
   // Index of the next page that will be traversed from the page tree.
   bool reached_max_page_level_ = false;
+  bool text_only_fonts_ = false;
   int next_page_to_traverse_ = 0;
   uint32_t parsed_page_count_ = 0;
 
