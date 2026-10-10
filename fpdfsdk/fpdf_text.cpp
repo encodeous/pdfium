@@ -15,6 +15,7 @@
 #include "core/fpdfapi/font/cpdf_font.h"
 #include "core/fpdfapi/page/cpdf_page.h"
 #include "core/fpdfapi/page/cpdf_textobject.h"
+#include "core/fpdfapi/parser/cpdf_document.h"
 #include "core/fpdfdoc/cpdf_viewerpreferences.h"
 #include "core/fpdftext/cpdf_linkextract.h"
 #include "core/fpdftext/cpdf_textpage.h"
@@ -85,6 +86,14 @@ FPDFText_GetTextObject(FPDF_TEXTPAGE text_page, int index) {
 
   return FPDFPageObjectFromCPDFPageObject(
       textpage->GetCharInfo(index).text_object());
+}
+
+FPDF_EXPORT void FPDF_CALLCONV
+FPDFText_SetTextOnlyFonts(FPDF_DOCUMENT document, FPDF_BOOL text_only) {
+  CPDF_Document* doc = CPDFDocumentFromFPDFDocument(document);
+  if (doc) {
+    doc->SetTextOnlyFonts(!!text_only);
+  }
 }
 
 FPDF_EXPORT FPDF_BOOL FPDF_CALLCONV

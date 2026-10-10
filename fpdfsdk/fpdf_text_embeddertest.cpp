@@ -13,6 +13,7 @@
 #include "core/fxge/fx_font.h"
 #include "public/cpp/fpdf_scopers.h"
 #include "public/fpdf_doc.h"
+#include "public/fpdf_edit.h"
 #include "public/fpdf_text.h"
 #include "public/fpdf_transformpage.h"
 #include "public/fpdfview.h"
@@ -1113,6 +1114,43 @@ TEST_F(FPDFTextEmbedderTest, GetCharCode) {
       FPDFText_GetCharCode(textpage.get(), kHelloGoodbyeTextSize, &char_code));
   EXPECT_FALSE(FPDFText_GetCharCode(nullptr, 0, &char_code));
   EXPECT_FALSE(FPDFText_GetCharCode(textpage.get(), 0, nullptr));
+}
+
+TEST_F(FPDFTextEmbedderTest, TextOnlyFonts) {
+  // Page 0's font is embedded, not symbolic, with /Widths and a /Differences
+  // encoding: its text needs no program. Page 1's is symbolic: it does.
+  auto text_of = [this](int index, int* embedded) {
+    ScopedPage page = LoadScopedPage(index);
+    EXPECT_TRUE(page);
+    ScopedFPDFTextPage textpage(FPDFText_LoadPage(page.get()));
+    EXPECT_TRUE(textpage);
+    const int count = FPDFText_CountChars(textpage.get());
+    std::vector<unsigned short> buffer(count + 1);
+    FPDFText_GetText(textpage.get(), 0, count, buffer.data());
+    FPDF_PAGEOBJECT object = FPDFText_GetTextObject(textpage.get(), 0);
+    *embedded = object ? FPDFFont_GetIsEmbedded(FPDFTextObj_GetFont(object))
+                       : -1;
+    return std::vector<unsigned short>(buffer.begin(), buffer.end() - 1);
+  };
+
+  ASSERT_TRUE(OpenDocument("text_only_fonts.pdf"));
+  int embedded = 0;
+  const std::vector<unsigned short> page0 = text_of(0, &embedded);
+  EXPECT_EQ(1, embedded);
+  const std::vector<unsigned short> page1 = text_of(1, &embedded);
+  EXPECT_EQ(1, embedded);
+  const std::vector<unsigned short> abcde = {'A', 'B', 'C', 'D', 'E'};
+  EXPECT_EQ(abcde, page0);
+  CloseDocument();
+
+  ASSERT_TRUE(OpenDocument("text_only_fonts.pdf"));
+  FPDFText_SetTextOnlyFonts(document(), true);
+  EXPECT_EQ(page0, text_of(0, &embedded));
+  EXPECT_EQ(0, embedded);  // Loaded without its program.
+  EXPECT_EQ(page1, text_of(1, &embedded));
+  EXPECT_EQ(1, embedded);
+
+  FPDFText_SetTextOnlyFonts(nullptr, true);
 }
 
 TEST_F(FPDFTextEmbedderTest, IsHyphen) {

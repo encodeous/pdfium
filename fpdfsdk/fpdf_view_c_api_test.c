@@ -478,6 +478,7 @@ int CheckPDFiumCApi() {
     CHK(FPDFText_IsGenerated);
     CHK(FPDFText_IsHyphen);
     CHK(FPDFText_LoadPage);
+    CHK(FPDFText_SetTextOnlyFonts);
 
     // fpdf_thumbnail.h
     CHK(FPDFPage_GetDecodedThumbnailData);
