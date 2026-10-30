@@ -81,15 +81,23 @@ can't read the macOS/iOS 27 SDK stubs.
 
 The frameworks are signed ad hoc; an app signs its embedded copy with its own identity.
 
+**Linux** (since `chromium-8078-2`, 2026-10-30): `paperlark/build-linux.py all` builds the same checkout for Linux x64 on
+a Linux machine, in a gclient root of its own (a root's `.gclient` names one target OS; Paperlark's is pumpkin's
+`~/pdfium-roll`), with the gn args above less the Apple ones (`target_os="linux" target_cpu="x64"`, PDFium's own Clang,
+lld and Debian sysroot), and packages `dist/pdfium-linux-x64.tgz` (`lib/libpdfium.so`, `include/`, `licenses/`,
+`BUILD_INFO`: pdfium-binaries' layout) with its `.sha256` and `BUILD_INFO.linux`. `build-linux.py unittests` runs
+`pdfium_unittests`. Paperlark's Linux corpus tests drive it, so they run what the apps ship rather than pdfium-binaries'
+build of another branch.
+
 ## Releases
 
 Releases are named **`chromium-<n>-<build>`**: the upstream branch number and our build number on it, from 1
 (`chromium-8076-1`, `chromium-8076-2` after a change of ours or an upstream fix on the same branch,
 `chromium-8085-1` after a roll). The tag points at the commit on `paperlark/chromium-<n>` the release was built from.
 Assets: `PDFium.xcframework.zip`, `PDFium.xcframework.zip.sha256`, `LICENSES.txt` and `BUILD_INFO` (commit,
-upstream, our changes, toolchain, gn args). Paperlark's `scripts/fetch-pdfium.sh` pins a release by tag and SHA-256.
+upstream, our changes, toolchain, gn args), and `pdfium-linux-x64.tgz` with its `.sha256`, built from the same commit. Paperlark's `scripts/fetch-pdfium.sh` pins a release by tag and SHA-256.
 
-To publish a build, copy its `dist/` to a Mac where `gh` is logged in and this repository is cloned, then:
+To publish a build, copy its `dist/` (and the Linux build's three files into it) to a Mac where `gh` is logged in and this repository is cloned, then:
 
 ```bash
 paperlark/release.sh --dist <dist> --seed mm      # --dry-run first to see the notes

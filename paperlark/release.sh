@@ -65,6 +65,10 @@ notes=$(mktemp)
   print "**PDFium.xcframework.zip**: SHA-256 \`$sha\`"
   print
   print "Dynamic \`PDFium.framework\` for macOS (arm64 + x86_64), iOS (arm64) and the iOS Simulator (arm64), with the public headers, a module map (\`import PDFium\`) and the licences."
+  if [[ -f $dist/pdfium-linux-x64.tgz ]]; then
+    print
+    print "**pdfium-linux-x64.tgz** (\`paperlark/build-linux.py\`; \`lib/libpdfium.so\`, \`include/\`, the licences): SHA-256 \`$(cut -d' ' -f1 $dist/pdfium-linux-x64.tgz.sha256)\`"
+  fi
   print
   print '```'
   sed -n '/^version:/,$p' $dist/BUILD_INFO
@@ -86,8 +90,14 @@ fi
 
 g tag -a $tag $commit -m "PDFium for Paperlark $tag ($BRANCH at ${COMMIT:0:12}, build $number)"
 g push -q origin "${commit}:refs/heads/$OURS" "refs/tags/$tag"
+# The Linux build (paperlark/build-linux.py), when its dist/ files were copied beside the Apple ones.
+linux=()
+if [[ -f $dist/pdfium-linux-x64.tgz ]]; then
+  linux=($dist/pdfium-linux-x64.tgz $dist/pdfium-linux-x64.tgz.sha256)
+  [[ $(awk '/^commit:/{print $2; exit}' $dist/BUILD_INFO.linux) == $commit ]] || die "the Linux build isn't of $commit"
+fi
 gh release create $tag -R $REPO --verify-tag --title $tag --notes-file $notes \
-  $zip $zip.sha256 $dist/LICENSES.txt $dist/BUILD_INFO
+  $zip $zip.sha256 $dist/LICENSES.txt $dist/BUILD_INFO $linux
 rm -f $notes
 
 # main follows the latest release: its tree, with our README on top.
