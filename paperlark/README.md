@@ -14,8 +14,10 @@ upstream.
 | `paperlark/chromium-<n>` | Upstream `chromium/<n>` plus our changes, one commit each, and this `paperlark/` directory. Releases are built from it. |
 | `main` | The latest release: its tree, with this README as the top-level `README.md` (upstream's README is on the other branches). |
 
-Current: **`paperlark/chromium-8076`**, on upstream `chromium/8076` (Chrome 156) at
-[`8ca5b735df42`](https://pdfium.googlesource.com/pdfium/+/8ca5b735df4263f43c830479b78213854a392c22) (2026-09-25).
+Current: **`paperlark/chromium-8078`**, on upstream `chromium/8078` (Chrome 156, the branch Chrome 156.0.8078.80
+stable ships) at [`c97f02a3519c`](https://pdfium.googlesource.com/pdfium/+/c97f02a3519c99d5969514970fd8186318cdb2b0)
+(2026-10-28). `chromium/8076`, the branch before it, was left at the milestone's branch point; 8078 carries M156's
+merged fixes (AGG, the JavaScript runtime, OpenJPEG, zero-sized text).
 `paperlark/UPSTREAM` pins the branch and commit.
 
 Our changes (see each commit for the details):
@@ -56,7 +58,7 @@ On a Mac with Xcode and about 5 GB of free disk:
 
 ```bash
 mkdir pdfium-build && cd pdfium-build
-git clone -b paperlark/chromium-8076 https://github.com/encodeous/pdfium.git pdfium   # the directory must be "pdfium"
+git clone -b paperlark/chromium-8078 https://github.com/encodeous/pdfium.git pdfium   # the directory must be "pdfium"
 PDFIUM_BUILD_HERE=1 pdfium/paperlark/build.sh all
 ```
 
