@@ -64,6 +64,14 @@ class CFX_Font {
                             bool force_vertical,
                             uint64_t object_tag);
 
+  // Shares `span`, which `owner` holds and must never change, instead of
+  // copying it: the font and its face keep `owner` alive. Fonts made from the
+  // same embedded font program then share one copy of it.
+  bool LoadFaceZeroFromSharedSpan(pdfium::span<const uint8_t> span,
+                                  RetainPtr<Retainable> owner,
+                                  bool force_vertical,
+                                  uint64_t object_tag);
+
   bool LoadFaceFromSpanStream(const RetainPtr<CFX_ReadOnlySpanStream>& stream,
                               int face_index,
                               uint64_t object_tag);
@@ -148,7 +156,9 @@ class CFX_Font {
 #endif
   ByteString GetFamilyNameOrUntitled() const;
 
-  // `font_data_allocation_` must outlive `face_`.
+  // `font_data_owner_` and `font_data_allocation_` must outlive `face_` and
+  // `font_data_`.
+  RetainPtr<Retainable> font_data_owner_;
   DataVector<uint8_t> font_data_allocation_;
   mutable RetainPtr<CFX_Face> face_;
   mutable RetainPtr<CFX_GlyphCache> glyph_cache_;

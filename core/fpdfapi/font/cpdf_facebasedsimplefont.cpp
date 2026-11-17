@@ -8,8 +8,10 @@
 #include <array>
 #include <utility>
 
+#include "constants/font_encodings.h"
 #include "core/fpdfapi/parser/cpdf_array.h"
 #include "core/fpdfapi/parser/cpdf_dictionary.h"
+#include "core/fpdfapi/parser/cpdf_document.h"
 #include "core/fxcrt/fx_codepage.h"
 #include "core/fxge/cfx_face.h"
 #include "core/fxge/fx_font.h"
@@ -144,6 +146,10 @@ FX_RECT CPDF_FaceBasedSimpleFont::GetCharBBox(uint32_t charcode) {
 bool CPDF_FaceBasedSimpleFont::LoadCommon() {
   RetainPtr<const CPDF_Dictionary> font_desc =
       font_dict_->GetDictFor("FontDescriptor");
+  if (document_ && document_->text_only_fonts() &&
+      CanMapTextWithoutProgram(font_desc.Get())) {
+    return LoadForTextOnly(font_desc.Get());
+  }
   if (font_desc) {
     LoadFontDescriptor(font_desc.Get());
   }
@@ -182,6 +188,107 @@ bool CPDF_FaceBasedSimpleFont::LoadCommon() {
     }
   }
   CheckFontMetrics();
+  return true;
+}
+
+// The text of a font's codes comes from its dictionary alone when the
+// dictionary gives every character's width (/Widths: positions, and so spaces
+// and order) and maps codes to Unicode: through /ToUnicode, or through glyph
+// names, those of a named standard encoding or /Differences names the Adobe
+// glyph list knows. Symbolic fonts, and embedded fonts without /Encoding, use
+// their program's own encoding or character map, so they load it.
+bool CPDF_FaceBasedSimpleFont::CanMapTextWithoutProgram(
+    const CPDF_Dictionary* font_desc) const {
+  if (!font_dict_->GetArrayFor("Widths")) {
+    return false;
+  }
+  const int flags =
+      font_desc ? font_desc->GetIntegerFor("Flags", pdfium::kFontStyleNonSymbolic)
+                : flags_;
+  if (FontStyleIsSymbolic(flags)) {
+    return false;
+  }
+  if (font_dict_->KeyExist("ToUnicode")) {
+    return true;
+  }
+  const bool embedded =
+      font_desc && (font_desc->KeyExist("FontFile") ||
+                    font_desc->KeyExist("FontFile2") ||
+                    font_desc->KeyExist("FontFile3"));
+  RetainPtr<const CPDF_Object> encoding =
+      font_dict_->GetDirectObjectFor("Encoding");
+  if (!encoding) {
+    return !embedded;
+  }
+  if (encoding->IsName()) {
+    const ByteString name = encoding->GetString();
+    return name == pdfium::font_encodings::kWinAnsiEncoding ||
+           name == pdfium::font_encodings::kMacRomanEncoding ||
+           name == pdfium::font_encodings::kMacExpertEncoding ||
+           name == "StandardEncoding";
+  }
+  const CPDF_Dictionary* dict = encoding->AsDictionary();
+  if (!dict) {
+    return false;
+  }
+  const ByteString base = dict->GetByteStringFor("BaseEncoding");
+  if (base.IsEmpty() && embedded) {
+    return false;
+  }
+  RetainPtr<const CPDF_Array> differences = dict->GetArrayFor("Differences");
+  if (!differences) {
+    return true;
+  }
+  for (size_t i = 0; i < differences->size(); ++i) {
+    RetainPtr<const CPDF_Object> item = differences->GetDirectObjectAt(i);
+    if (item && item->IsName() &&
+        UnicodeFromAdobeName(item->GetString().c_str()) == 0) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Loads what text extraction needs: the descriptor's flags and metrics, the
+// widths and the Unicode of each code from glyph names (what LoadGlyphMap()
+// fills from the program otherwise). No face: nothing is drawn with it.
+bool CPDF_FaceBasedSimpleFont::LoadForTextOnly(
+    const CPDF_Dictionary* font_desc) {
+  bool embedded = false;
+  if (font_desc) {
+    LoadFontDescriptor(font_desc, /*load_program=*/false);
+    embedded = font_desc->KeyExist("FontFile") ||
+               font_desc->KeyExist("FontFile2") ||
+               font_desc->KeyExist("FontFile3");
+  }
+  LoadCharWidths(font_desc);
+  if (embedded) {
+    MaybeRemoveSubsettedFontPrefix(base_font_name_);
+  }
+  if (!FontStyleIsSymbolic(flags_)) {
+    base_encoding_ = FontEncoding::kStandard;
+  }
+  LoadPDFEncoding(embedded, IsTrueTypeFont());
+  if (base_encoding_ == FontEncoding::kBuiltin) {
+    base_encoding_ = FontEncoding::kStandard;
+  }
+  for (uint32_t charcode = 0; charcode < kInternalTableSize; charcode++) {
+    const char* name = GetAdobeCharName(base_encoding_, char_names_, charcode);
+    if (name) {
+      encoding_.SetUnicode(charcode, UnicodeFromAdobeName(name));
+    }
+  }
+  char_names_.clear();
+  // A box for each character: its width by the font's ascent and descent. The
+  // text page compares text objects by the boxes of their characters; empty ones
+  // made objects of a single letter look like a repeat of the one before.
+  const int top = ascent_ ? ascent_ : (font_bbox_.top ? font_bbox_.top : 800);
+  const int bottom =
+      descent_ ? descent_ : (font_bbox_.bottom ? font_bbox_.bottom : -200);
+  for (size_t charcode = 0; charcode < kInternalTableSize; charcode++) {
+    const int width = char_width_[charcode] == 0xffff ? 0 : char_width_[charcode];
+    char_bbox_[charcode] = FX_RECT(0, top, width, bottom);
+  }
   return true;
 }
 

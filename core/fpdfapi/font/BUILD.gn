@@ -50,8 +50,12 @@ source_set("font") {
   ]
   deps = [ "../../../constants" ]
   visibility = [ "../../../*" ]
-  if (is_mac) {
-    frameworks = [ "CoreFoundation.framework" ]
+  # AirPDF: iOS too.
+  if (is_apple) {
+    frameworks = [
+      "CoreFoundation.framework",
+      "CoreGraphics.framework",
+    ]
   }
 }
 
