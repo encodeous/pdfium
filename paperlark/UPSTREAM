@@ -1,0 +1,6 @@
+# The upstream PDFium branch this branch is built on, and the commit our changes sit on (paperlark/README.md,
+# "Rolling"). Sourced by build.sh and release.sh.
+BRANCH=chromium/8127
+COMMIT=65a1784fbce7c80d4e3e226f69d56e28de06425b
+# Chrome's milestone for that branch (https://chromiumdash.appspot.com/branches).
+MILESTONE=158
