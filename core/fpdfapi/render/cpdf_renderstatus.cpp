@@ -60,6 +60,7 @@
 #include "core/fxcrt/span.h"
 #include "core/fxcrt/stl_util.h"
 #include "core/fxcrt/unowned_ptr.h"
+#include "core/fxcrt/work_meter.h"
 #include "core/fxcrt/zip.h"
 #include "core/fxge/cfx_fillrenderoptions.h"
 #include "core/fxge/cfx_gemodule.h"
@@ -215,7 +216,7 @@ void CPDF_RenderStatus::RenderObjectList(
   CFX_FloatRect clip_rect = mtObj2Device.GetInverse().TransformRect(
       CFX_FloatRect(device_->GetClipBox()));
   for (const auto& pCurObj : *pObjectHolder) {
-    if (pCurObj.get() == stop_obj_) {
+    if (pCurObj.get() == stop_obj_ || fxcrt::WorkMeter::Stopped()) {
       stopped_ = true;
       return;
     }
@@ -1003,6 +1004,12 @@ bool CPDF_RenderStatus::ProcessType3Text(CPDF_TextObject* textobj,
       const auto* pForm = static_cast<const CPDF_Form*>(pType3Char->form());
       RetainPtr<const CPDF_Dictionary> pFormResource =
           pForm->GetDict()->GetDictFor("Resources");
+      // Each character draws the objects of its glyph again.
+      if (!fxcrt::WorkMeter::Count(
+              fxcrt::WorkMeter::kObjects,
+              std::max<size_t>(pForm->GetPageObjectCount(), 1))) {
+        return true;
+      }
 
       if (fill_alpha == 255) {
         CPDF_RenderStatus status(context_, device_);
@@ -1028,7 +1035,11 @@ bool CPDF_RenderStatus::ProcessType3Text(CPDF_TextObject* textobj,
         // TODO(crbug.com/42271020): Consider adding support for
         // `FXDIB_Format::kBgraPremul`
         auto bitmap = pdfium::MakeRetain<CFX_DIBitmap>();
-        if (!bitmap->Create(rect.Width(), rect.Height(), FXDIB_Format::kBgra)) {
+        if (!fxcrt::WorkMeter::Count(
+                fxcrt::WorkMeter::kImageBytes,
+                uint64_t{static_cast<uint32_t>(rect.Width())} *
+                    static_cast<uint32_t>(rect.Height()) * 4) ||
+            !bitmap->Create(rect.Width(), rect.Height(), FXDIB_Format::kBgra)) {
           return true;
         }
         std::unique_ptr<CFX_RenderDevice> bitmap_device =

@@ -1,0 +1,73 @@
+%PDF-1.7
+% ò¤ô
+1 0 obj <<
+  /Type /Catalog
+  /Pages 2 0 R
+>>
+endobj
+2 0 obj <<
+  /Type /Pages
+  /Count 2
+  /Kids [3 0 R 7 0 R]
+>>
+endobj
+% 60 characters of a Type 3 font: a limit of 50 points stops the load before
+% the font loads its glyph
+3 0 obj <<
+  /Type /Page
+  /Parent 2 0 R
+  /MediaBox [0 0 200 200]
+  /Contents 4 0 R
+  /Resources << /Font << /T 5 0 R >> >>
+>>
+endobj
+4 0 obj <<
+  /Length 89
+>>
+stream
+BT /T 3 Tf 10 100 Td (aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa) Tj ET
+endstream
+endobj
+5 0 obj << /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] /FontMatrix [0.001 0 0 0.001 0 0] /CharProcs << /a 6 0 R >> /Encoding << /Differences [97 /a] >> /FirstChar 97 /LastChar 97 /Widths [1000] >>
+endobj
+6 0 obj <<
+  /Length 38
+>>
+stream
+1000 0 0 0 750 750 d1 0 0 750 750 re f
+endstream
+endobj
+% one character of the same font
+7 0 obj <<
+  /Type /Page
+  /Parent 2 0 R
+  /MediaBox [0 0 200 200]
+  /Contents 8 0 R
+  /Resources << /Font << /T 5 0 R >> >>
+>>
+endobj
+8 0 obj <<
+  /Length 31
+>>
+stream
+BT /T 100 Tf 50 50 Td (a) Tj ET
+endstream
+endobj
+xref
+0 9
+0000000000 65535 f 
+0000000015 00000 n 
+0000000068 00000 n 
+0000000241 00000 n 
+0000000376 00000 n 
+0000000517 00000 n 
+0000000731 00000 n 
+0000000854 00000 n 
+0000000989 00000 n 
+trailer <<
+  /Root 1 0 R
+  /Size 9
+>>
+startxref
+1072
+%%EOF

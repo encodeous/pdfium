@@ -19,6 +19,7 @@
 #include "core/fxcrt/retain_ptr.h"
 #include "core/fxcrt/span.h"
 #include "core/fxcrt/unowned_ptr.h"
+#include "core/fxcrt/work_meter.h"
 
 class CPDF_ReadValidator;
 class CPDF_StreamAcc;
@@ -160,6 +161,26 @@ class CPDF_Document : public Observable,
   RetainPtr<CPDF_Dictionary> CreateNewPage(int iPage);
 
   void IncrementParsedPageCount() { ++parsed_page_count_; }
+
+  // Text only (FPDFText_SetTextOnlyFonts()): simple fonts whose text doesn't
+  // depend on their program are loaded without it. Set before pages load.
+  void SetTextOnlyFonts(bool text_only) { text_only_fonts_ = text_only; }
+  bool text_only_fonts() const { return text_only_fonts_; }
+
+  // The work limits of each load and each render of a page, and of each
+  // thing that the document keeps (FPDF_SetPageWorkLimits()). Set before
+  // pages load.
+  void SetPageWorkLimits(const fxcrt::WorkMeter::Limits& limits) {
+    page_work_limits_ = limits;
+    work_.Reset(limits);
+  }
+  const fxcrt::WorkMeter::Limits& page_work_limits() const {
+    return page_work_limits_;
+  }
+  // The meter of what the document keeps: its parsed objects, and the
+  // object streams, font programs and colour profiles that it decodes. It
+  // checks each thing alone, and its counts add up while the document lives.
+  fxcrt::WorkMeter* work() { return &work_; }
   uint32_t GetParsedPageCountForTesting() { return parsed_page_count_; }
 
   void SetRootForTesting(RetainPtr<CPDF_Dictionary> root);
@@ -228,6 +249,9 @@ class CPDF_Document : public Observable,
 
   // Index of the next page that will be traversed from the page tree.
   bool reached_max_page_level_ = false;
+  bool text_only_fonts_ = false;
+  fxcrt::WorkMeter::Limits page_work_limits_ = {};
+  fxcrt::WorkMeter work_{fxcrt::WorkMeter::Mode::kEach};
   int next_page_to_traverse_ = 0;
   uint32_t parsed_page_count_ = 0;
 

@@ -23,6 +23,7 @@
 #include "agg_shorten_path.h"
 #include "agg_vcgen_dash.h"
 #include "core/fxcrt/check_op.h"
+#include "core/fxcrt/work_meter.h"
 
 namespace pdfium
 {
@@ -67,6 +68,12 @@ void vcgen_dash::dash_start(float ds)
     float dash_len_sum = m_total_dash_len * 2;
     ds += ceil(-ds / dash_len_sum) * dash_len_sum;
   }
+  // In single precision, the phase can stay below 0 or become NaN. With a work
+  // meter, that stops the meter and the dashes start at 0.
+  if (!(ds >= 0) &&
+      fxcrt::WorkMeter::Stop(fxcrt::WorkMeter::kDashes)) {
+    ds = 0;
+  }
   CHECK_GE(ds, 0);
   m_dash_start = ds;
   calc_dash_start(ds);
@@ -85,7 +92,16 @@ void vcgen_dash::calc_dash_start(float ds)
     m_curr_dash = 0;
     m_curr_dash_start = 0;
     m_is_dash = true;
+    // A phase far past the cycle can leave a rest that the dashes never use up
+    // in single precision. With a work meter, that stops the meter. A phase
+    // that starts takes far fewer steps.
+    constexpr int kMaxSteps = 1 << 20;
+    int steps = 0;
     while(ds > 0) {
+        if (++steps > kMaxSteps &&
+            fxcrt::WorkMeter::Stop(fxcrt::WorkMeter::kDashes)) {
+            break;
+        }
         if(ds > m_dashes[m_curr_dash]) {
             ds -= m_dashes[m_curr_dash];
             to_next_dash();

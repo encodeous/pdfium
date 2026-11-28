@@ -439,3 +439,16 @@ TEST(CPDFToUnicodeMapTest, NonBmpUnicodeLookup) {
   EXPECT_EQ(0u, map.ReverseLookup(0x20676));
 #endif
 }
+
+// Fork: Core Graphics writes bfranges crossing a 256-code boundary.
+TEST(CPDFToUnicodeMapTest, BFRangeCrossing256Codes) {
+  static constexpr uint8_t kInput[] =
+      "2 beginbfrange<3afd><3b01><4e00>\n<0010><0011><0041>\nendbfrange";
+  auto stream = pdfium::MakeRetain<CPDF_Stream>(kInput);
+  CPDF_ToUnicodeMap map(stream);
+  EXPECT_EQ(L"\u4e00", map.Lookup(0x3afd));
+  EXPECT_EQ(L"\u4e02", map.Lookup(0x3aff));
+  EXPECT_EQ(L"\u4e03", map.Lookup(0x3b00));
+  EXPECT_EQ(L"\u4e04", map.Lookup(0x3b01));
+  EXPECT_EQ(L"B", map.Lookup(0x0011));
+}

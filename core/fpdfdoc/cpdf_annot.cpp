@@ -27,6 +27,7 @@
 #include "core/fpdfdoc/cpdf_generateap.h"
 #include "core/fxcrt/check.h"
 #include "core/fxcrt/check_op.h"
+#include "core/fxcrt/work_meter.h"
 #include "core/fxge/cfx_fillrenderoptions.h"
 #include "core/fxge/cfx_graphstatedata.h"
 #include "core/fxge/cfx_path.h"
@@ -232,6 +233,10 @@ CPDF_Form* CPDF_Annot::GetAPForm(CPDF_Page* pPage, AppearanceMode mode) {
   auto pNewForm = std::make_unique<CPDF_Form>(
       document_, pPage->GetMutableResources(), pStream);
   pNewForm->ParseContent();
+  // A parse that the work limits cut is not kept.
+  if (fxcrt::WorkMeter::Stopped()) {
+    return nullptr;
+  }
 
   CPDF_Form* pResult = pNewForm.get();
   ap_map_[pStream] = std::move(pNewForm);

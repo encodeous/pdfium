@@ -18,6 +18,7 @@
 #include "core/fxcrt/observed_ptr.h"
 #include "core/fxcrt/retain_ptr.h"
 #include "core/fxcrt/unowned_ptr.h"
+#include "core/fxcrt/work_meter.h"
 
 class CPDF_Array;
 class CPDF_Dictionary;
@@ -96,6 +97,15 @@ class CPDF_Page final : public IPDF_Page, public CPDF_PageObjectHolder {
   void SetRenderContext(std::unique_ptr<RenderContextIface> context);
   void ClearRenderContext();
 
+  // The work of the load of the page, and of its last render, against the
+  // limits of the document (FPDF_SetPageWorkLimits()).
+  fxcrt::WorkMeter* load_work() { return &load_work_; }
+  fxcrt::WorkMeter* render_work() { return &render_work_; }
+  // Starts the count of a render from 0.
+  fxcrt::WorkMeter* StartRenderWork();
+  // 0, or the FPDF_PAGE_WORK_* kind that stopped the load or the last render.
+  int GetWorkLimitExceeded() const;
+
   void SetView(View* pView) { view_.Reset(pView); }
   void ClearView();
   void UpdateDimensions();
@@ -116,6 +126,8 @@ class CPDF_Page final : public IPDF_Page, public CPDF_PageObjectHolder {
   std::unique_ptr<CPDF_PageImageCache> page_image_cache_;
   std::unique_ptr<RenderContextIface> render_context_;
   ObservedPtr<View> view_;
+  fxcrt::WorkMeter load_work_;
+  fxcrt::WorkMeter render_work_;
 };
 
 #endif  // CORE_FPDFAPI_PAGE_CPDF_PAGE_H_

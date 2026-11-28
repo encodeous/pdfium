@@ -138,19 +138,10 @@ void CPDF_Type1Font::LoadGlyphMap() {
   }
 
 #if BUILDFLAG(IS_APPLE)
-  bool bCoreText = true;
-  if (!font_.GetPlatformFont()) {
-    if (font_.GetPsName() == "DFHeiStd-W5") {
-      bCoreText = false;
-    }
-
-    auto* pPlatform = CFX_GEModule::Get()->GetPlatform();
-    pdfium::span<const uint8_t> span = font_.GetFontSpan();
-    font_.SetPlatformFont(pPlatform->CreatePlatformFont(span));
-    if (!font_.GetPlatformFont()) {
-      bCoreText = false;
-    }
-  }
+  // Fork: no Core Graphics font. Text drawn with FPDF_RENDER_NO_NATIVETEXT
+  // never uses it, and the glyph names map through FreeType as on the other
+  // platforms.
+  const bool bCoreText = false;
 #endif
   if (!IsEmbedded() && !IsSymbolicFont() && font_.IsTTFont()) {
     if (UseTTCharmap(face, CFX_Face::kWindowsSymbolCharMapIdPair)) {

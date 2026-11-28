@@ -229,12 +229,9 @@ group("pdfium_public_headers") {
   ]
 }
 
-component("pdfium") {
-  output_name = "pdfium"
-  libs = []
-  configs += [ ":pdfium_strict_config" ]
-  public_configs = [ ":pdfium_public_config" ]
-
+# Fork: the code of the library, which "pdfium" links as a shared library
+# and "pdfium_static" archives.
+group("pdfium_library_deps") {
   deps = [
     "constants",
     "core/fpdfapi/page",
@@ -247,12 +244,6 @@ component("pdfium") {
     "fpdfsdk/formfiller",
     "fxjs",
   ]
-
-  public_deps = [
-    ":pdfium_public_headers_impl",
-    "core/fxcrt",
-  ]
-
   if (pdf_enable_xfa) {
     deps += [
       "fpdfsdk/fpdfxfa",
@@ -260,6 +251,20 @@ component("pdfium") {
       "xfa/fxfa/parser",
     ]
   }
+}
+
+# Fork: always a dynamic library (libpdfium.dylib), as the prebuilt releases ship it.
+shared_library("pdfium") {
+  output_name = "pdfium"
+  libs = []
+  configs += [ ":pdfium_strict_config" ]
+  public_configs = [ ":pdfium_public_config" ]
+
+  deps = [ ":pdfium_library_deps" ]
+  public_deps = [
+    ":pdfium_public_headers_impl",
+    "core/fxcrt",
+  ]
 
   if (is_win) {
     libs += [
@@ -276,11 +281,39 @@ component("pdfium") {
     ]
   }
 
-  if (pdf_is_complete_lib) {
-    static_component_type = "static_library"
-    complete_static_lib = true
-    configs -= [ "//build/config/compiler:thin_archive" ]
+  # Fork: iOS links the frameworks the Core Graphics platform needs.
+  if (is_ios) {
+    frameworks = [
+      "CoreFoundation.framework",
+      "CoreGraphics.framework",
+    ]
   }
+
+}
+
+# Fork: the same library as one static archive, obj/libpdfium.a. It holds
+# the objects of every dependency and of Chromium's libc++ and libc++abi, so a
+# program links it without another C++ runtime. FPDF_EXPORT has default
+# visibility in every build, so the archive holds the objects of the shared
+# library. The program links the system libraries and frameworks of "pdfium".
+static_library("pdfium_static") {
+  output_name = "pdfium"
+  complete_static_lib = true
+  configs -= [ "//build/config/compiler:thin_archive" ]
+  configs += [ ":pdfium_strict_config" ]
+  public_configs = [ ":pdfium_public_config" ]
+
+  deps = [
+    ":pdfium_library_deps",
+
+    # The default deps of each shared library: Chromium's libc++, which brings
+    # libc++abi.
+    "//build/config:shared_library_deps",
+  ]
+  public_deps = [
+    ":pdfium_public_headers_impl",
+    "core/fxcrt",
+  ]
 }
 
 if (pdf_enable_freetype) {
