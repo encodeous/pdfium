@@ -251,4 +251,68 @@ TEST_F(CPDFPageImageCacheTest, NonMcuAlignedDctIsNotReduced) {
   page->AsPDFPage()->ClearView();
 }
 
+
+// AirPDF: a full-size decode is reused when the image is drawn into a bitmap
+// larger than the image itself (a tile or page of a high-resolution render),
+// instead of being decoded again on every render; a reduced decode is still
+// replaced by a larger one.
+TEST_F(CPDFPageImageCacheTest, FullSizeDecodeIsReusedForLargerBitmaps) {
+  std::string file_path = PathService::GetTestFilePath("jpeg_reduced_size.pdf");
+  ASSERT_FALSE(file_path.empty());
+  auto document =
+      std::make_unique<CPDF_Document>(std::make_unique<CPDF_DocRenderData>(),
+                                      std::make_unique<CPDF_DocPageData>());
+  ASSERT_EQ(
+      document->LoadDoc(
+          CFX_FileAccessStream::CreateFromFilename(file_path.c_str()), nullptr),
+      CPDF_Parser::SUCCESS);
+
+  RetainPtr<CPDF_Dictionary> page_dict = document->GetMutablePageDictionary(0);
+  ASSERT_TRUE(page_dict);
+  auto page =
+      pdfium::MakeRetain<CPDF_Page>(document.get(), std::move(page_dict));
+  page->AddPageImageCache();
+  page->ParseContent();
+
+  CPDF_PageImageCache* page_image_cache = page->GetPageImageCache();
+  ASSERT_TRUE(page_image_cache);
+
+  CPDF_PageObject* page_obj = page->GetPageObjectByIndex(0);
+  ASSERT_TRUE(page_obj);
+  CPDF_ImageObject* image = page_obj->AsImage();
+  ASSERT_TRUE(image);
+
+  auto draw = [&](const CFX_Size& size) {
+    bool should_continue = page_image_cache->StartGetCachedBitmap(
+        image->GetImage(), nullptr, page->GetMutablePageResources(), true,
+        CPDF_ColorSpace::Family::kUnknown, false, size);
+    while (should_continue) {
+      should_continue = page_image_cache->Continue(nullptr);
+    }
+    return page_image_cache->DetachCurBitmap();
+  };
+
+  // Drawn small first: a reduced 50x50 decode.
+  RetainPtr<CFX_DIBBase> reduced = draw({50, 50});
+  ASSERT_TRUE(reduced);
+  EXPECT_EQ(reduced->GetWidth(), 50);
+
+  // Drawn larger than the 400x400 image: decoded again, at full size.
+  RetainPtr<CFX_DIBBase> first = draw({800, 800});
+  ASSERT_TRUE(first);
+  EXPECT_EQ(first->GetWidth(), 400);
+  EXPECT_EQ(first->GetHeight(), 400);
+
+  // Drawn at that size, or any other, again: the same full-size decode.
+  RetainPtr<CFX_DIBBase> second = draw({800, 800});
+  EXPECT_EQ(first.Get(), second.Get());
+  RetainPtr<CFX_DIBBase> third = draw({1600, 1200});
+  EXPECT_EQ(first.Get(), third.Get());
+  RetainPtr<CFX_DIBBase> fourth = draw({50, 50});
+  EXPECT_EQ(first.Get(), fourth.Get());
+
+  ASSERT_TRUE(page->AsPDFPage());
+  page->AsPDFPage()->ClearView();
+}
+
 }  // namespace pdfium

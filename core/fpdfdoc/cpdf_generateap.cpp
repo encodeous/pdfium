@@ -40,6 +40,7 @@
 #include "core/fxcrt/fx_string_wrappers.h"
 #include "core/fxcrt/notreached.h"
 #include "core/fxcrt/stream_write_utils.h"
+#include "core/fxcrt/work_meter.h"
 #include "core/fxge/cfx_renderdevice.h"
 
 namespace {
@@ -1389,7 +1390,14 @@ bool GenerateSquigglyAP(CPDF_Document* doc, CPDF_Dictionary* annot_dict) {
 
       float x = rect.left + kDelta;
       bool isUpwards = false;
+      // A wide quad makes many points, and in single precision a step adds
+      // nothing past 2^25. Past the work limits, or where a step adds
+      // nothing, the appearance is not made.
       while (x < rect.right) {
+        if (x + kDelta == x ||
+            !fxcrt::WorkMeter::Count(fxcrt::WorkMeter::kPoints, 1)) {
+          return false;
+        }
         app_stream << x << " " << (isUpwards ? top : bottom) << " l ";
         x += kDelta;
         isUpwards = !isUpwards;

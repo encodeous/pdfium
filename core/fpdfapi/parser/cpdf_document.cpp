@@ -197,6 +197,9 @@ bool CPDF_Document::IsValidPageObject(const CPDF_Object* obj) {
 }
 
 RetainPtr<CPDF_Object> CPDF_Document::ParseIndirectObject(uint32_t objnum) {
+  // The document keeps what it parses, so its own meter counts it, also for a
+  // page.
+  fxcrt::WorkMeter::Scope work(&work_);
   return parser_ ? parser_->ParseIndirectObject(objnum) : nullptr;
 }
 

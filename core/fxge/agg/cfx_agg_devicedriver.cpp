@@ -20,6 +20,7 @@
 #include "core/fxcrt/notreached.h"
 #include "core/fxcrt/span.h"
 #include "core/fxcrt/unowned_ptr_exclusion.h"
+#include "core/fxcrt/work_meter.h"
 #include "core/fxcrt/zip.h"
 #include "core/fxge/agg/cfx_agg_cliprgn.h"
 #include "core/fxge/agg/cfx_agg_imagerenderer.h"
@@ -361,6 +362,12 @@ void RasterizeStroke(agg::rasterizer_scanline_aa* rasterizer,
     // be nearly invisible, but rendering them would cause significant
     // performance overhead.
     if (dash_cycle_len * scale < kMinDashCycleThreshold) {
+      should_apply_dash_pattern = false;
+    }
+    // A scale that is not a number fails a check of the dashes. With a work
+    // meter, it stops the meter and the path strokes solid.
+    if (std::isnan(dash_cycle_len * scale) &&
+        fxcrt::WorkMeter::Stop(fxcrt::WorkMeter::kDashes)) {
       should_apply_dash_pattern = false;
     }
   }

@@ -36,6 +36,10 @@ class CPDF_FaceBasedSimpleFont : public CPDF_SimpleFont {
   virtual void LoadGlyphMap() = 0;
 
   bool LoadCommon();
+  // Text only (CPDF_Document::text_only_fonts()): whether this font's text
+  // comes from its dictionary alone, and loading it so.
+  bool CanMapTextWithoutProgram(const CPDF_Dictionary* font_desc) const;
+  bool LoadForTextOnly(const CPDF_Dictionary* font_desc);
   void LoadSubstFont();
   void LoadCharMetrics(int charcode);
   void LoadCharWidths(const CPDF_Dictionary* font_desc);

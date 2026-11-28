@@ -116,6 +116,17 @@ CPDF_PageImageCache::CPDF_PageImageCache(CPDF_Page* pPage) : page_(pPage) {}
 CPDF_PageImageCache::~CPDF_PageImageCache() = default;
 
 void CPDF_PageImageCache::CacheOptimization(int32_t dwLimitCacheSize) {
+  // An image too large to realize decodes again at each draw anyway, so the
+  // cache does not keep it.
+  std::vector<const CPDF_Stream*> huge;
+  for (const auto& it : image_cache_) {
+    if (it.second->EstimateSize() >= kHugeImageSize) {
+      huge.push_back(it.first.Get());
+    }
+  }
+  for (const CPDF_Stream* stream : huge) {
+    ClearImageCacheEntry(stream);
+  }
   if (cache_size_ <= (uint32_t)dwLimitCacheSize) {
     return;
   }
@@ -147,6 +158,7 @@ void CPDF_PageImageCache::CacheOptimization(int32_t dwLimitCacheSize) {
   while (i < nCount && cache_size_ > (uint32_t)dwLimitCacheSize) {
     ClearImageCacheEntry(cache_info[i++].pStream);
   }
+
 }
 
 void CPDF_PageImageCache::ClearImageCacheEntry(const CPDF_Stream* pStream) {
@@ -346,6 +358,15 @@ void CPDF_PageImageCache::Entry::CalcSize() {
 bool CPDF_PageImageCache::Entry::IsCacheValid(
     const CFX_Size& max_size_required) const {
   if (!cached_set_max_size_required_) {
+    return true;
+  }
+  // AirPDF: a decode at the image's full size suits any device size; only a
+  // decode at reduced resolution (JPEG and JPEG 2000 levels skipped in
+  // CPDF_DIB::StartLoadDIBBase) can be too small. Without this, every image
+  // smaller than the bitmap being rendered (a tile, a page) is decoded again
+  // on every render.
+  if (cached_bitmap_->GetWidth() >= image_->GetPixelWidth() &&
+      cached_bitmap_->GetHeight() >= image_->GetPixelHeight()) {
     return true;
   }
   if (max_size_required.width == 0 && max_size_required.height == 0) {

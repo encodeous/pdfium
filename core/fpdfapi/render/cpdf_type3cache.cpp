@@ -16,6 +16,8 @@
 #include "core/fpdfapi/render/cpdf_type3glyphmap.h"
 #include "core/fxcrt/fx_coordinates.h"
 #include "core/fxcrt/fx_safe_types.h"
+#include "core/fxcrt/numerics/safe_conversions.h"
+#include "core/fxcrt/work_meter.h"
 #include "core/fxge/cfx_glyphbitmap.h"
 #include "core/fxge/dib/cfx_dibitmap.h"
 #include "core/fxge/dib/fx_dib.h"
@@ -105,6 +107,10 @@ const CFX_GlyphBitmap* CPDF_Type3Cache::LoadGlyphBitmap(
 
   std::unique_ptr<CFX_GlyphBitmap> pNewBitmap =
       RenderGlyph(pSizeCache, charcode, mtMatrix);
+  // A glyph that the work limits cut is not kept.
+  if (fxcrt::WorkMeter::Stopped()) {
+    return nullptr;
+  }
   CFX_GlyphBitmap* pGlyphBitmap = pNewBitmap.get();
   pSizeCache->SetBitmap(charcode, std::move(pNewBitmap));
   return pGlyphBitmap;
@@ -126,6 +132,14 @@ std::unique_ptr<CFX_GlyphBitmap> CPDF_Type3Cache::RenderGlyph(
 
   CFX_Matrix text_matrix(mtMatrix.a, mtMatrix.b, mtMatrix.c, mtMatrix.d, 0, 0);
   CFX_Matrix image_matrix = pChar->matrix() * text_matrix;
+  // The glyph draws into a mask of its whole box.
+  const CFX_FloatRect box = image_matrix.GetUnitRect();
+  if (!fxcrt::WorkMeter::Count(
+          fxcrt::WorkMeter::kImageBytes,
+          pdfium::saturated_cast<uint64_t>(double{box.Width()} *
+                                           box.Height()))) {
+    return nullptr;
+  }
 
   RetainPtr<CFX_DIBitmap> pResBitmap;
   int left = 0;

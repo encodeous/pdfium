@@ -12,6 +12,7 @@
 #include "core/fpdfapi/page/cpdf_page.h"
 #include "core/fpdfapi/render/cpdf_pagerendercontext.h"
 #include "core/fpdfapi/render/cpdf_progressiverenderer.h"
+#include "core/fxcrt/work_meter.h"
 #include "core/fxge/cfx_gemodule.h"
 #include "core/fxge/cfx_renderdevice.h"
 #include "core/fxge/dib/cfx_dibitmap.h"
@@ -154,6 +155,7 @@ FPDF_EXPORT int FPDF_CALLCONV FPDF_RenderPage_Continue(FPDF_PAGE page,
   }
 
   CPDFSDK_PauseAdapter pause_adapter(pause);
+  fxcrt::WorkMeter::Scope work(pPage->render_work());
   context->renderer_->Continue(&pause_adapter);
 
   int status = ToFPDFStatus(context->renderer_->GetStatus());

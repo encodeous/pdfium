@@ -119,7 +119,8 @@ bool CPDF_Font::HasFontWidths() const {
   return true;
 }
 
-void CPDF_Font::LoadFontDescriptor(const CPDF_Dictionary* font_desc) {
+void CPDF_Font::LoadFontDescriptor(const CPDF_Dictionary* font_desc,
+                                   bool load_program) {
   flags_ = font_desc->GetIntegerFor("Flags", pdfium::kFontStyleNonSymbolic);
   int ItalicAngle = 0;
   bool bExistItalicAngle = false;
@@ -173,6 +174,9 @@ void CPDF_Font::LoadFontDescriptor(const CPDF_Dictionary* font_desc) {
     font_bbox_.top = pBBox->GetIntegerAt(3);
   }
 
+  if (!load_program) {
+    return;
+  }
   RetainPtr<const CPDF_Stream> font_file = font_desc->GetStreamFor("FontFile");
   if (!font_file) {
     font_file = font_desc->GetStreamFor("FontFile2");
@@ -190,8 +194,18 @@ void CPDF_Font::LoadFontDescriptor(const CPDF_Dictionary* font_desc) {
     return;
   }
 
-  if (!font_.LoadFaceZeroFromSpan(font_file_->GetSpan(), IsVertWriting(),
-                                  key)) {
+  // The document keeps one decoded copy of each font program
+  // (GetFontFileStreamAcc()); share it rather than copy it for each font
+  // dictionary that uses it. A book whose every page has its own font
+  // dictionaries for the same programs kept hundreds of copies. Data the
+  // accessor doesn't own is the stream's, which can change, so it's copied.
+  const bool loaded =
+      font_file_->is_owned()
+          ? font_.LoadFaceZeroFromSharedSpan(
+                font_file_->GetSpan(), font_file_, IsVertWriting(), key)
+          : font_.LoadFaceZeroFromSpan(font_file_->GetSpan(), IsVertWriting(),
+                                       key);
+  if (!loaded) {
     document_->MaybePurgeFontFileStreamAcc(std::move(font_file_));
   }
 }

@@ -15,6 +15,7 @@
 #include "core/fpdfapi/page/cpdf_pageobject.h"
 #include "core/fpdfapi/parser/cpdf_array.h"
 #include "core/fpdfapi/parser/cpdf_dictionary.h"
+#include "core/fpdfapi/parser/cpdf_document.h"
 #include "core/fpdfapi/parser/cpdf_name.h"
 #include "core/fpdfapi/parser/cpdf_object.h"
 #include "core/fxcrt/check.h"
@@ -46,6 +47,9 @@ CPDF_Page::CPDF_Page(CPDF_Document* document,
   UpdateDimensions();
   transparency_.SetIsolated();
   LoadTransparencyInfo();
+  if (document) {
+    load_work_.Reset(document->page_work_limits());
+  }
 }
 
 CPDF_Page::~CPDF_Page() = default;
@@ -99,12 +103,23 @@ void CPDF_Page::ParseContent() {
     return;
   }
 
+  fxcrt::WorkMeter::Scope work(&load_work_);
   if (GetParseState() == ParseState::kNotParsed) {
     StartParse(std::make_unique<CPDF_ContentParser>(this));
   }
 
   DCHECK_EQ(GetParseState(), ParseState::kParsing);
   ContinueParse(nullptr);
+}
+
+fxcrt::WorkMeter* CPDF_Page::StartRenderWork() {
+  render_work_.Reset(pdf_document_->page_work_limits());
+  return &render_work_;
+}
+
+int CPDF_Page::GetWorkLimitExceeded() const {
+  return load_work_.stopped_by() ? load_work_.stopped_by()
+                                 : render_work_.stopped_by();
 }
 
 RetainPtr<CPDF_Object> CPDF_Page::GetMutablePageAttr(ByteStringView name) {

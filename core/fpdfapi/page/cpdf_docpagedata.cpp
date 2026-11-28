@@ -183,7 +183,7 @@ CPDF_DocPageData::~CPDF_DocPageData() {
     it.second->WillBeDestroyed();
   }
   for (auto& it : font_map_) {
-    it.second->WillBeDestroyed();
+    it.second.font->WillBeDestroyed();
   }
 }
 
@@ -216,8 +216,9 @@ RetainPtr<CPDF_Font> CPDF_DocPageData::GetFont(
   }
 
   auto it = font_map_.find(font_dict);
-  if (it != font_map_.end() && it->second) {
-    return pdfium::WrapRetain(it->second.Get());
+  if (it != font_map_.end() && it->second.font) {
+    it->second.last_use = ++font_use_count_;
+    return it->second.font;
   }
 
   RetainPtr<CPDF_Font> font = CPDF_Font::Create(GetDocument(), font_dict, this);
@@ -225,8 +226,43 @@ RetainPtr<CPDF_Font> CPDF_DocPageData::GetFont(
     return nullptr;
   }
 
-  font_map_[std::move(font_dict)].Reset(font.Get());
+  font_map_[std::move(font_dict)] = {font, ++font_use_count_};
   return font;
+}
+
+void CPDF_DocPageData::PurgeUnusedFonts() {
+  // Only embedded fonts: they hold the memory, and a standard font's
+  // dictionary is a new indirect object each time GetStandardFont() makes one.
+  std::vector<std::pair<uint64_t, decltype(font_map_)::iterator>> unused;
+  for (auto it = font_map_.begin(); it != font_map_.end(); ++it) {
+    const CPDF_Font* font = it->second.font.Get();
+    if (font && font->IsEmbedded() && font->HasOneRef()) {
+      unused.emplace_back(it->second.last_use, it);
+    }
+  }
+  std::sort(unused.begin(), unused.end(), [](const auto& a, const auto& b) {
+    return a.first > b.first;
+  });
+  size_t kept = 0;
+  for (auto& [last_use, it] : unused) {
+    size_t size = it->second.font->GetFont()->GetFontSpan().size();
+    if (kept + size <= unused_font_budget_) {
+      kept += size;
+      continue;
+    }
+    // Releases the font, its glyph cache (when no other font shares its
+    // face), its platform font and its font file (MaybePurgeFontFileStreamAcc).
+    font_map_.erase(it);
+  }
+  // Font programs no font uses any more (fonts share them, so ~CPDF_Font's
+  // MaybePurgeFontFileStreamAcc() may not have been the last user).
+  for (auto it = font_file_map_.begin(); it != font_file_map_.end();) {
+    if (it->second->HasOneRef()) {
+      it = font_file_map_.erase(it);
+    } else {
+      ++it;
+    }
+  }
 }
 
 RetainPtr<CPDF_Font> CPDF_DocPageData::GetStandardFont(
@@ -237,7 +273,7 @@ RetainPtr<CPDF_Font> CPDF_DocPageData::GetStandardFont(
   }
 
   for (auto& it : font_map_) {
-    CPDF_Font* font = it.second.Get();
+    CPDF_Font* font = it.second.font.Get();
     if (!font) {
       continue;
     }
@@ -259,6 +295,7 @@ RetainPtr<CPDF_Font> CPDF_DocPageData::GetStandardFont(
       continue;
     }
 
+    it.second.last_use = ++font_use_count_;
     return pdfium::WrapRetain(font);
   }
 
@@ -277,7 +314,7 @@ RetainPtr<CPDF_Font> CPDF_DocPageData::GetStandardFont(
     return nullptr;
   }
 
-  font_map_[std::move(dict)].Reset(font.Get());
+  font_map_[std::move(dict)] = {font, ++font_use_count_};
   return font;
 }
 
@@ -453,7 +490,11 @@ RetainPtr<CPDF_IccProfile> CPDF_DocPageData::GetIccProfile(
   }
 
   auto pAccessor = pdfium::MakeRetain<CPDF_StreamAcc>(pProfileStream);
-  pAccessor->LoadAllDataFiltered();
+  {
+    // The document keeps the profile, so its own meter counts it.
+    fxcrt::WorkMeter::Scope work(GetDocument()->work());
+    pAccessor->LoadAllDataFiltered();
+  }
 
   // This should not fail, as the caller should have checked this already.
   const int expected_components = pProfileStream->GetDict()->GetIntegerFor("N");
@@ -499,7 +540,11 @@ RetainPtr<CPDF_StreamAcc> CPDF_DocPageData::GetFontFileStreamAcc(
   }
 
   auto font_acc = pdfium::MakeRetain<CPDF_StreamAcc>(font_stream);
-  font_acc->LoadAllDataFilteredWithEstimatedSize(org_size);
+  {
+    // The document keeps the program, so its own meter counts it.
+    fxcrt::WorkMeter::Scope work(GetDocument()->work());
+    font_acc->LoadAllDataFilteredWithEstimatedSize(org_size);
+  }
   font_file_map_[std::move(font_stream)] = font_acc;
   return font_acc;
 }
