@@ -97,7 +97,7 @@ def licenses():
 
 
 def build_info(commit, dirty):
-    changes = git("log", "--reverse", "--format=  %h %s", f"{UP['COMMIT']}..{commit}", "--", ".", ":!paperlark")
+    changes = git("log", "--reverse", "--format=  %h %s", f"{UP['COMMIT']}..{commit}", "--", ".", ":!paperlark", ":!.github")
     cc = subprocess.run([str(SRC / "third_party/llvm-build/Release+Asserts/bin/clang"), "--version"],
                         capture_output=True, text=True).stdout.splitlines()[0]
     return (f"PDFium for Paperlark ({REPO_URL}), Linux x64\n"

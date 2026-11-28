@@ -213,7 +213,7 @@ build_info() {
   print "upstream: $BRANCH at $COMMIT (Chrome $MILESTONE)"
   print "version: $MILESTONE.0.${BRANCH#chromium/}"
   print "changes on top of upstream:"
-  git -C $SRC log --reverse --format='  %h %s' $COMMIT..$commit -- . ':!paperlark'
+  git -C $SRC log --reverse --format='  %h %s' $COMMIT..$commit -- . ':!paperlark' ':!.github'
   print "built: $(date -u +%Y-%m-%dT%H:%M:%SZ), $(xcodebuild -version | tr '\n' ' ')(macOS SDK $(xcrun --sdk macosx --show-sdk-version), iOS SDK $(xcrun --sdk iphoneos --show-sdk-version))"
   print "minimum OS: macOS $MACOS_MIN, iOS $IOS_MIN"
   print "gn args:"

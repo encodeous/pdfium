@@ -1,74 +1,61 @@
 #!/bin/zsh
-# Publishes a build from paperlark/build.sh as a GitHub release of encodeous/pdfium, named chromium-<branch>-<n>
-# (the upstream branch number and our build number on it, from 1). Run it where gh is logged in and this
-# repository can be pushed, with the build's dist/ copied there. See paperlark/README.md.
+# Publishes the release that a pushed tag chromium-<branch>-<n> names, as a GitHub release of encodeous/pdfium (the
+# upstream branch number and our build number on it, from 1). The release workflow (.github/workflows/release.yml)
+# runs it with the builds of paperlark/build.sh and paperlark/build-linux.py in one dist/. See paperlark/README.md.
 #
-#   paperlark/release.sh [--dist <dir>] [--number <n>] [--seed <host>]… [--dry-run]
+#   paperlark/release.sh --tag <tag> [--dist <dir>]
 #
-#   --dist <dir>     build.sh's dist/ (default: ../dist next to this checkout)
-#   --number <n>     the build number (default: one more than the last chromium-<branch>-* tag)
-#   --seed <host>    also copy the zip into that Mac's Paperlark download cache
-#                    (~/Library/Caches/paperlark/pdfium/<sha256>.zip), so Paperlark's scripts/fetch-pdfium.sh finds it
-#                    without downloading; "local" seeds this Mac. Repeatable.
-#   --dry-run        check everything and print the release notes; push and publish nothing
+#   --tag <tag>      the pushed tag to publish
+#   --dist <dir>     the builds' dist/ (default: ../dist next to this checkout)
 #
-# It checks that each archive matches its checksum and that the build is of a committed tree on
-# paperlark/chromium-<branch>, tags that commit, pushes the branch and the tag, creates the release with the zips
-# (dynamic and static), their checksums, LICENSES.txt, BUILD_INFO and the Linux archives when they are there, and
-# moves main to the release: a merge of the previous main and the release commit, with paperlark/README.md as the
-# top-level README.md.
+# It checks that each archive matches its checksum and that both builds are of the tagged commit, a committed tree
+# that extends paperlark/chromium-<branch>, creates the release with the zips (dynamic and static), their checksums,
+# LICENSES.txt, BUILD_INFO and the Linux archives, and moves main to the release: a merge of the previous main and
+# the release commit, with paperlark/README.md as the top-level README.md.
 set -euo pipefail
 SRC=${0:A:h:h}
 REPO=encodeous/pdfium
 source ${0:A:h}/UPSTREAM
 NUM=${BRANCH#chromium/}
 OURS=paperlark/chromium-$NUM
-dist=${SRC:h}/dist number= dry=0 seeds=()
+dist=${SRC:h}/dist tag=
 while (( $# )); do
   case $1 in
     --dist) dist=${2:A}; shift 2 ;;
-    --number) number=$2; shift 2 ;;
-    --seed) seeds+=($2); shift 2 ;;
-    --dry-run) dry=1; shift ;;
-    *) print -u2 "usage: paperlark/release.sh [--dist <dir>] [--number <n>] [--seed <host>]… [--dry-run]"; exit 2 ;;
+    --tag) tag=$2; shift 2 ;;
+    *) print -u2 "usage: paperlark/release.sh --tag <tag> [--dist <dir>]"; exit 2 ;;
   esac
 done
 die() { print -ru2 -- "release: $*"; exit 1; }
 g() { git -C $SRC "$@"; }
+[[ $tag =~ ^chromium-$NUM-[0-9]+$ ]] || die "the tag must be chromium-$NUM-<n>, not '$tag'"
 
 zip=$dist/PDFium.xcframework.zip
 static=$dist/PDFium-static.xcframework.zip
-for f in $zip $zip.sha256 $static $static.sha256 $dist/LICENSES.txt $dist/BUILD_INFO; do
-  [[ -f $f ]] || die "$f is missing (paperlark/build.sh build)"
+linux=($dist/pdfium-linux-x64.tgz $dist/pdfium-linux-x64-static.tgz)
+for f in $zip $zip.sha256 $static $static.sha256 $dist/LICENSES.txt $dist/BUILD_INFO $linux ${^linux}.sha256 $dist/BUILD_INFO.linux; do
+  [[ -f $f ]] || die "$f is missing"
 done
-# The Linux build (paperlark/build-linux.py), when its dist/ files were copied beside the Apple ones.
-linux=()
-if [[ -f $dist/pdfium-linux-x64.tgz ]]; then linux=($dist/pdfium-linux-x64.tgz $dist/pdfium-linux-x64-static.tgz); fi
-for f in $static $linux; do
+for f in $zip $static $linux; do
   [[ $(shasum -a 256 $f | cut -d' ' -f1) == $(cut -d' ' -f1 $f.sha256) ]] || die "$f doesn't match its .sha256"
 done
-sha=$(shasum -a 256 $zip | cut -d' ' -f1)
-[[ $sha == $(cut -d' ' -f1 $zip.sha256) ]] || die "$zip doesn't match its .sha256"
+sha=$(cut -d' ' -f1 $zip.sha256)
 commit=$(awk '/^commit:/{print $2; exit}' $dist/BUILD_INFO)
-grep -q '^commit:.*uncommitted' $dist/BUILD_INFO && die "the build has uncommitted changes"
+grep -q '^commit:.*uncommitted' $dist/BUILD_INFO $dist/BUILD_INFO.linux && die "the build has uncommitted changes"
+[[ $(awk '/^commit:/{print $2; exit}' $dist/BUILD_INFO.linux) == $commit ]] || die "the Linux build isn't of $commit"
 g cat-file -e "$commit^{commit}" 2>/dev/null || die "commit $commit isn't in this repository"
 g fetch -q origin main $OURS 2>/dev/null || g fetch -q origin main
 if g rev-parse -q --verify refs/remotes/origin/$OURS >/dev/null; then
   g merge-base --is-ancestor origin/$OURS $commit || die "$commit doesn't extend origin/$OURS"
 fi
 g merge-base --is-ancestor $COMMIT $commit || die "$commit isn't based on $BRANCH at $COMMIT"
-
-if [[ -z $number ]]; then
-  last=$(g ls-remote --tags origin "refs/tags/chromium-$NUM-*" | sed -E 's|.*/chromium-[0-9]+-([0-9]+)(\^\{\})?$|\1|' | sort -n | tail -1)
-  number=$(( ${last:-0} + 1 ))
-fi
-tag=chromium-$NUM-$number
+[[ $(g rev-parse "$tag^{commit}") == $commit ]] || die "the build is of $commit, not of $tag"
 
 notes=$(mktemp)
 {
   print "PDFium for Paperlark: upstream \`$BRANCH\` (Chrome $MILESTONE) at [\`${COMMIT:0:12}\`](https://pdfium.googlesource.com/pdfium/+/$COMMIT), plus our changes:"
   print
-  g log --reverse --format="- [\`%h\`](https://github.com/$REPO/commit/%H) %s" $COMMIT..$commit -- . ':!paperlark'
+  g log --reverse --format="- [\`%h\`](https://github.com/$REPO/commit/%H) %s" $COMMIT..$commit -- . ':!paperlark' ':!.github'
   print
   print "Built from [\`${commit:0:12}\`](https://github.com/$REPO/commit/$commit) on \`$OURS\` with \`paperlark/build.sh\`."
   print
@@ -79,12 +66,10 @@ notes=$(mktemp)
   print "**PDFium-static.xcframework.zip**: SHA-256 \`$(cut -d' ' -f1 $static.sha256)\`"
   print
   print "Static \`libpdfium.a\` for the same platforms, with Chromium's libc++ inside, the public headers and the licences."
-  if (( ${#linux} )); then
-    print
-    print "**pdfium-linux-x64.tgz** (\`paperlark/build-linux.py\`; \`lib/libpdfium.so\`, \`include/\`, the licences): SHA-256 \`$(cut -d' ' -f1 $dist/pdfium-linux-x64.tgz.sha256)\`"
-    print
-    print "**pdfium-linux-x64-static.tgz** (the same with \`lib/libpdfium.a\`, Chromium's libc++ inside): SHA-256 \`$(cut -d' ' -f1 $dist/pdfium-linux-x64-static.tgz.sha256)\`"
-  fi
+  print
+  print "**pdfium-linux-x64.tgz** (\`paperlark/build-linux.py\`; \`lib/libpdfium.so\`, \`include/\`, the licences): SHA-256 \`$(cut -d' ' -f1 $dist/pdfium-linux-x64.tgz.sha256)\`"
+  print
+  print "**pdfium-linux-x64-static.tgz** (the same with \`lib/libpdfium.a\`, Chromium's libc++ inside): SHA-256 \`$(cut -d' ' -f1 $dist/pdfium-linux-x64-static.tgz.sha256)\`"
   print
   print '```'
   sed -n '/^version:/,$p' $dist/BUILD_INFO
@@ -97,18 +82,6 @@ notes=$(mktemp)
 } > $notes
 
 print "release $tag: $commit, $zip ($sha)"
-if (( dry )); then
-  cat $notes
-  print "(dry run: nothing pushed or published)"
-  rm -f $notes
-  exit 0
-fi
-
-g tag -a $tag $commit -m "PDFium for Paperlark $tag ($BRANCH at ${COMMIT:0:12}, build $number)"
-g push -q origin "${commit}:refs/heads/$OURS" "refs/tags/$tag"
-if (( ${#linux} )); then
-  [[ $(awk '/^commit:/{print $2; exit}' $dist/BUILD_INFO.linux) == $commit ]] || die "the Linux build isn't of $commit"
-fi
 gh release create $tag -R $REPO --verify-tag --title $tag --notes-file $notes \
   $zip $zip.sha256 $static $static.sha256 $dist/LICENSES.txt $dist/BUILD_INFO $linux ${^linux}.sha256
 rm -f $notes
@@ -126,14 +99,4 @@ if [[ $tree != $(g rev-parse "$old^{tree}") ]]; then
   print "main: $new"
 fi
 
-for host in $seeds; do
-  if [[ $host == local ]]; then
-    mkdir -p ~/Library/Caches/paperlark/pdfium && cp $zip ~/Library/Caches/paperlark/pdfium/$sha.zip
-  else
-    ssh $host 'mkdir -p ~/Library/Caches/paperlark/pdfium'
-    scp -q $zip "$host:Library/Caches/paperlark/pdfium/$sha.zip"
-    [[ $(ssh $host "shasum -a 256 ~/Library/Caches/paperlark/pdfium/$sha.zip" | cut -d' ' -f1) == $sha ]] || die "seeding $host failed"
-  fi
-  print "seeded $host"
-done
 print "https://github.com/$REPO/releases/tag/$tag"

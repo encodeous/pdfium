@@ -11,7 +11,7 @@ upstream.
 | --- | --- |
 | `chromium/<n>` | Upstream's release branches, as they are on pdfium.googlesource.com (only the ones we build on). |
 | `upstream/main` | Upstream's `main`, as of the last roll. |
-| `paperlark/chromium-<n>` | Upstream `chromium/<n>` plus two commits: our changes to PDFium, then this `paperlark/` directory. Releases are built from it. |
+| `paperlark/chromium-<n>` | Upstream `chromium/<n>` plus our commits: our changes to PDFium, then the release tooling (this `paperlark/` directory and `.github/workflows/release.yml`). Releases are built from it. |
 | `main` | The latest release: its tree, with this README as the top-level `README.md` (upstream's README is on the other branches). |
 
 Current: **`paperlark/chromium-8127`**, on upstream `chromium/8127` (Chrome 158, the branch Chrome 158.0.8127.37
@@ -144,17 +144,27 @@ Assets: `PDFium.xcframework.zip`, `PDFium-static.xcframework.zip`, their `.sha25
 (commit, upstream, our changes, toolchain, gn args), and `pdfium-linux-x64.tgz` and `pdfium-linux-x64-static.tgz` with
 their `.sha256`, built from the same commit. Paperlark's `scripts/fetch-pdfium.sh` pins a release by tag and SHA-256.
 
-To publish a build, copy its `dist/` (and the Linux build's five files into it) to a Mac where `gh` is logged in and this repository is cloned, then:
+A release is built and published in CI: push its tag, an annotated tag on the commit of `paperlark/chromium-<n>`
+to release, and `.github/workflows/release.yml` does the rest. Push the branch first, so the tag extends it:
 
 ```bash
-paperlark/release.sh --dist <dist> --seed mm      # --dry-run first to see the notes
+git push origin paperlark/chromium-8127
+git tag -a chromium-8127-2 paperlark/chromium-8127 -m "PDFium for Paperlark chromium-8127-2 (chromium/8127 at 65a1784fbce7, build 2)"
+git push origin chromium-8127-2
+gh run watch -R encodeous/pdfium $(gh run list -R encodeous/pdfium -w release -L 1 --json databaseId -q '.[0].databaseId')
 ```
 
-It checks the checksum and that the build is of a committed tree on `paperlark/chromium-<n>`, tags it, pushes the
-branch and tag, creates the release, and moves `main` to it. `--seed <host>` copies the zip into that Mac's Paperlark
-download cache (`~/Library/Caches/paperlark/pdfium/<sha256>.zip`; `local` for this Mac), so Paperlark finds the new pin
-there without downloading: the way to give a Mac without a GitHub login a new release while this repository is
-private (Paperlark otherwise downloads it with `gh release download`).
+The workflow builds the tagged commit with `build.sh` on a macOS runner and with `build-linux.py` on a Linux
+runner, then runs `paperlark/release.sh --tag <tag>` with the repository's token. It checks the checksums, that both
+builds are of the tagged commit with no uncommitted changes, and that the commit extends `paperlark/chromium-<n>`
+and the upstream commit in `UPSTREAM`. Then it creates the release with the assets and moves `main` to it. A failed
+check fails the run, and nothing is published. To run a failed release again, use `gh run rerun <run> --failed`, or
+`gh workflow run release.yml -R encodeous/pdfium --ref paperlark/chromium-<n> -f tag=<tag>` to run it with the
+branch's current workflow.
+
+To give a Mac without a GitHub login a new release while this repository is private, copy the zip into its
+Paperlark download cache, `~/Library/Caches/paperlark/pdfium/<sha256>.zip`. Paperlark finds the new pin there
+without downloading (it otherwise downloads with `gh release download`).
 
 ## Rolling
 
@@ -178,7 +188,7 @@ git fetch upstream main chromium/8150
 git push origin upstream/main:refs/heads/upstream/main upstream/chromium/8150:refs/heads/chromium/8150
 git switch -c paperlark/chromium-8150 paperlark/chromium-8127
 git rebase --onto upstream/chromium/8150 $(sed -n 's/^COMMIT=//p' paperlark/UPSTREAM)
-# Resolve the conflicts; drop a change that upstream made unnecessary. Keep the two commits (PDFium, paperlark/).
+# Resolve the conflicts; drop a change that upstream made unnecessary. Keep two commits: PDFium, then the tooling.
 # Update paperlark/UPSTREAM (BRANCH, COMMIT = upstream/chromium/8150's head, MILESTONE) and the "Current" lines above,
 # and amend the paperlark/ commit with them.
 git push origin paperlark/chromium-8150
@@ -188,10 +198,10 @@ Then on the build Mac: check out the new branch in `~/pdfium-build/pdfium`, `pap
 fresh sync, about 2 minutes, and a clean build, about 4), `paperlark/build.sh unittests`, and Paperlark's checks with the
 build (`PAPERLARK_PDFIUM_FROM=~/pdfium-build/dist`: `scripts/test.sh` with the test corpora, whose `CorpusTests`
 compare PDFium's renders against its own expected PNGs, `scripts/build-app.sh` and `scripts/selftest.sh`). Then
-`release.sh`, and pin the new assets (tag, asset URL, SHA-256) in Paperlark's `inputs.toml`.
+push the release tag ("Releases"), and pin the new assets (tag, asset URL, SHA-256) in Paperlark's `inputs.toml`.
 
 An upstream fix on the same branch: fetch `chromium/<n>`, push it, rebase `paperlark/chromium-<n>` onto it, update
-`COMMIT`, force-push the branch (earlier release tags keep their commits), build and release `chromium-<n>-<build+1>`.
+`COMMIT`, force-push the branch (earlier release tags keep their commits), and push the tag `chromium-<n>-<build+1>`.
 
 Each roll brings the branch's pinned Clang and `build/`: `use_lld=false` and the two iOS changes are the parts most
 likely to need attention, and so are Xcode updates on the build Mac (new SDK stubs).

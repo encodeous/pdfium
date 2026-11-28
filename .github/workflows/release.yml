@@ -1,0 +1,92 @@
+# Builds and publishes a release when a tag chromium-<n>-<build> is pushed: the Apple build (paperlark/build.sh) and
+# the Linux build (paperlark/build-linux.py) of the tagged commit, then paperlark/release.sh, which checks both builds
+# and creates the GitHub release with the repository's token. See paperlark/README.md, "Releases".
+#
+# A run takes about an hour, mostly the Apple build of four platforms on the runner's 3 cores. Each run syncs
+# depot_tools and PDFium's DEPS afresh (a few minutes): a cache of them would be larger than the cache allows.
+name: release
+
+on:
+  push:
+    tags: ['chromium-*-*']
+  # Publishes a pushed tag again when its run failed partway, with this branch's workflow.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The pushed tag to release (chromium-<n>-<build>)
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+jobs:
+  apple:
+    runs-on: macos-26
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          path: pdfium
+          fetch-depth: 10
+      # BUILD_INFO names the branch that HEAD is on.
+      - run: source pdfium/paperlark/UPSTREAM && git -C pdfium switch -q -C paperlark/chromium-${BRANCH#chromium/}
+      - run: pdfium/paperlark/build.sh all
+        env:
+          PDFIUM_BUILD_HERE: 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: apple
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          path: pdfium
+          fetch-depth: 10
+      - run: source pdfium/paperlark/UPSTREAM && git -C pdfium switch -q -C paperlark/chromium-${BRANCH#chromium/}
+      - run: pdfium/paperlark/build-linux.py all
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    needs: [apple, linux]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - run: sudo apt-get install -y -q zsh
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          path: pdfium
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+      - run: pdfium/paperlark/release.sh --tag "$TAG" --dist dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
