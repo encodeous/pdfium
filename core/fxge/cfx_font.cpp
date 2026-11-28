@@ -171,10 +171,6 @@ void CFX_Font::SetSubstFont(std::unique_ptr<CFX_SubstFont> subst) {
 CFX_Font::~CFX_Font() {
   font_data_ = {};  // font_data_ can't outive face_.
   face_.Reset();
-
-#if BUILDFLAG(IS_APPLE)
-  ReleasePlatformResource();
-#endif
 }
 
 std::unique_ptr<CFX_CTTGSUBTable> CFX_Font::ParseGSUBTable() const {
@@ -360,13 +356,6 @@ bool CFX_Font::ShouldDrawDeviceText(
   }
 
   return true;
-}
-
-void CFX_Font::ReleasePlatformResource() {
-  if (platform_font_) {
-    CFX_GEModule::Get()->GetPlatform()->DestroyPlatformFont(platform_font_);
-    platform_font_ = nullptr;
-  }
 }
 #endif
 

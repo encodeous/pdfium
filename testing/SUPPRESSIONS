@@ -1188,7 +1188,6 @@ bug_1258634.in * * * * diff
 bug_42270333.in * * * * diff
 
 # TODO(crbug.com/40860237): Remove after associated bug is fixed
-bug_40860237.in mac * agg * diff
 bug_40860237.in * * * fontations fuzzy=10,0.1,15
 
 # This test is intentionally suppressed on Windows. Normally, Windows provides

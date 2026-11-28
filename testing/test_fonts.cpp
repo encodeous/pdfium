@@ -60,16 +60,11 @@ class SystemFontInfoWrapper : public SystemFontInfoIface {
                 FX_Charset charset,
                 int pitch_family,
                 const ByteString& face) override {
-    void* font = impl_->MapFont(mapper, weight, bItalic, charset, pitch_family,
-                                RenameFontForTesting(face));
-    if (font) {
-      bool inserted = active_fonts_.insert(font).second;
-      CHECK(inserted);
-    }
-    return font;
+    return Track(impl_->MapFont(mapper, weight, bItalic, charset, pitch_family,
+                                RenameFontForTesting(face)));
   }
   void* GetFont(const ByteString& face) override {
-    return impl_->GetFont(RenameFontForTesting(face));
+    return Track(impl_->GetFont(RenameFontForTesting(face)));
   }
   size_t GetFontData(void* hFont,
                      uint32_t table,
@@ -89,6 +84,15 @@ class SystemFontInfoWrapper : public SystemFontInfoIface {
   }
 
  private:
+  // Each font that MapFont() or GetFont() gives is active until DeleteFont().
+  void* Track(void* font) {
+    if (font) {
+      bool inserted = active_fonts_.insert(font).second;
+      CHECK(inserted);
+    }
+    return font;
+  }
+
   std::unique_ptr<SystemFontInfoIface> impl_;
   std::set<void*> active_fonts_;
 };
