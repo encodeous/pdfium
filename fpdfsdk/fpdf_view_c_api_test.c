@@ -513,6 +513,7 @@ int CheckPDFiumCApi() {
     CHK(FPDFBitmap_GetHeight);
     CHK(FPDFBitmap_GetStride);
     CHK(FPDFBitmap_GetWidth);
+    CHK(FPDFPage_GetWorkLimitExceeded);
 #ifdef PDF_ENABLE_XFA
     CHK(FPDF_BStr_Clear);
     CHK(FPDF_BStr_Init);
@@ -529,6 +530,7 @@ int CheckPDFiumCApi() {
 #endif
     CHK(FPDF_GetDocPermissions);
     CHK(FPDF_GetDocUserPermissions);
+    CHK(FPDF_GetDocumentWork);
     CHK(FPDF_GetFileVersion);
     CHK(FPDF_GetLastError);
     CHK(FPDF_GetNamedDest);
@@ -568,6 +570,8 @@ int CheckPDFiumCApi() {
 #if defined(_WIN32)
     CHK(FPDF_SetPrintMode);
 #endif
+    CHK(FPDF_SetDefaultWorkLimits);
+    CHK(FPDF_SetPageWorkLimits);
     CHK(FPDF_SetSandBoxPolicy);
     CHK(FPDF_VIEWERREF_GetDuplex);
     CHK(FPDF_VIEWERREF_GetName);

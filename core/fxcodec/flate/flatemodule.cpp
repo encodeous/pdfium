@@ -30,6 +30,7 @@
 #include "core/fxcrt/span.h"
 #include "core/fxcrt/span_util.h"
 #include "core/fxcrt/stl_util.h"
+#include "core/fxcrt/work_meter.h"
 #include "core/fxge/calculate_pitch.h"
 
 #if defined(USE_SYSTEM_ZLIB)
@@ -196,7 +197,9 @@ void CLZWDecoder::DecodeString(uint32_t code) {
 bool CLZWDecoder::ExpandDestBuf(size_t additional_size) {
   FX_SAFE_SIZE_T new_size = std::max(dest_buf_.size() / 2, additional_size);
   new_size += dest_buf_.size();
-  if (!new_size.IsValid()) {
+  if (!new_size.IsValid() ||
+      !fxcrt::WorkMeter::Fits(fxcrt::WorkMeter::kStreamBytes,
+                              new_size.ValueOrDie())) {
     dest_buf_.clear();
     return false;
   }
@@ -340,6 +343,12 @@ DataAndBytesConsumed FlateUncompress(pdfium::span<const uint8_t> src_buf,
         break;
       }
       result_tmp_bufs.push_back(std::move(cur_buf));
+      // Past the work limits, an inflate stops with no data.
+      if (!fxcrt::WorkMeter::Fits(
+              fxcrt::WorkMeter::kStreamBytes,
+              uint64_t{buf_size} * (result_tmp_bufs.size() + 1))) {
+        return {DataVector<uint8_t>(), 0u};
+      }
       cur_buf = DataVector<uint8_t>(buf_size);
     }
   }

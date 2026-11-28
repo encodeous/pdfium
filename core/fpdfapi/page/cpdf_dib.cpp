@@ -9,6 +9,7 @@
 #include <stdint.h>
 
 #include <algorithm>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -45,6 +46,7 @@
 #include "core/fxcrt/numerics/safe_conversions.h"
 #include "core/fxcrt/span_util.h"
 #include "core/fxcrt/stl_util.h"
+#include "core/fxcrt/work_meter.h"
 #include "core/fxcrt/zip.h"
 #include "core/fxge/calculate_pitch.h"
 #include "core/fxge/dib/cfx_dibitmap.h"
@@ -198,7 +200,9 @@ bool CPDF_DIB::ContinueInternal() {
     mask_buf_ = DataVector<uint8_t>(pitch.value());
   }
   SetPitch(pitch.value());
-  return true;
+  // The decode of the image, at the size and the format that it has now.
+  return fxcrt::WorkMeter::Count(fxcrt::WorkMeter::kImageBytes,
+                                 uint64_t{pitch.value()} * GetHeight());
 }
 
 CPDF_DIB::LoadState CPDF_DIB::StartLoadDIBBase(
@@ -237,6 +241,9 @@ CPDF_DIB::LoadState CPDF_DIB::StartLoadDIBBase(
   }
 
   LoadState iLoadedMask = has_mask_ ? StartLoadMask() : LoadState::kSuccess;
+  if (iLoadedMask == LoadState::kFail) {
+    return LoadState::kFail;
+  }
   if (iCreatedDecoder == LoadState::kContinue ||
       iLoadedMask == LoadState::kContinue) {
     return LoadState::kContinue;
@@ -679,6 +686,17 @@ RetainPtr<CFX_DIBitmap> CPDF_DIB::LoadJpxBitmap(
     return nullptr;
   }
 
+  // The decode failed if what OpenJPEG allocated did not fit on the meter.
+  // What it keeps counts: the size of the codestream, not of the dictionary,
+  // at the reduced resolution, in 4 bytes for each sample of each component.
+  pdfium::CheckedNumeric<uint64_t> decoded_bytes = decoder->GetSampleCount();
+  decoded_bytes *= 4;
+  if (!fxcrt::WorkMeter::Count(
+          fxcrt::WorkMeter::kImageBytes,
+          decoded_bytes.ValueOrDefault(std::numeric_limits<uint64_t>::max()))) {
+    return nullptr;
+  }
+
   CJPX_Decoder::JpxImageInfo image_info = decoder->GetInfo();
   if (static_cast<int>(image_info.width) < GetWidth() ||
       static_cast<int>(image_info.height) < GetHeight()) {
@@ -706,7 +724,6 @@ RetainPtr<CFX_DIBitmap> CPDF_DIB::LoadJpxBitmap(
     // LoadColorInfo() already set `components_`.
     DCHECK_NE(0u, components_);
   }
-
   image_info.width = conversion.width();
 
   auto result_bitmap = pdfium::MakeRetain<CFX_DIBitmap>();
@@ -916,6 +933,11 @@ CPDF_DIB::LoadState CPDF_DIB::StartLoadMaskDIB(
   }
   if (ret == LoadState::kFail) {
     mask_.Reset();
+    // A mask that the work limits cut fails the image, so that no cache keeps
+    // the image without its mask.
+    if (fxcrt::WorkMeter::Stopped()) {
+      return LoadState::kFail;
+    }
   }
   return LoadState::kSuccess;
 }

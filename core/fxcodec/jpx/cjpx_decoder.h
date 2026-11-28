@@ -57,6 +57,19 @@ class CJPX_Decoder {
   ~CJPX_Decoder();
 
   JpxImageInfo GetInfo() const;
+
+  // The samples of all the components, which OpenJPEG holds at 4 bytes each.
+  // After StartDecode(), they include the components of a palette and the
+  // chroma of YCbCr at the size of the first component. `GetInfo()` gives the
+  // size of the first component, and another can be larger. The maximum of
+  // uint64_t when the sum overflows.
+  uint64_t GetSampleCount() const;
+
+  // Create() and StartDecode() fail when OpenJPEG cannot allocate, which
+  // includes when what it allocated for this decoder does not fit in the image
+  // bytes that remain on the current work meter (opj_decode_bytes.h).
+  // StartDecode() also fails when the conversion of YCbCr to RGB cannot
+  // allocate.
   bool StartDecode();
 
   // `swap_rgb` can only be set when an image's color space type contains at
@@ -104,6 +117,8 @@ class CJPX_Decoder {
   std::unique_ptr<opj_stream_t, StreamDeleter> stream_;
   std::unique_ptr<opj_image_t, ImageDeleter> image_;
   opj_dparameters_t parameters_ = {};
+  // What OpenJPEG allocated in Init() and StartDecode().
+  uint64_t opj_bytes_ = 0;
 };
 
 }  // namespace fxcodec

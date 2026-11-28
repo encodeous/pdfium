@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "core/fpdfapi/page/cpdf_textobject.h"
+#include "core/fxcrt/work_meter.h"
 
 CPDF_ClipPath::CPDF_ClipPath() = default;
 
@@ -142,6 +143,8 @@ CPDF_ClipPath::PathData::PathData() = default;
 CPDF_ClipPath::PathData::PathData(const PathData& that)
     : path_and_type_list_(that.path_and_type_list_),
       text_list_(that.text_list_.size()) {
+  fxcrt::WorkMeter::Count(fxcrt::WorkMeter::kClipPaths,
+                          path_and_type_list_.size());
   for (size_t i = 0; i < that.text_list_.size(); ++i) {
     if (that.text_list_[i]) {
       text_list_[i] = that.text_list_[i]->Clone();

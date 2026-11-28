@@ -1,0 +1,58 @@
+{{header}}
+{{object 1 0}} <<
+  /Type /Catalog
+  /Pages 2 0 R
+>>
+endobj
+{{object 2 0}} <<
+  /Type /Pages
+  /Count 1
+  /Kids [3 0 R]
+>>
+endobj
+{{object 3 0}} <<
+  /Type /Page
+  /Parent 2 0 R
+  /Contents 4 0 R
+  /MediaBox [0 0 512 512]
+  /Resources <<
+    /XObject <<
+      /Im0 5 0 R
+    >>
+  >>
+>>
+endobj
+{{object 4 0}} <<
+  {{streamlen}}
+>>
+stream
+q
+512 0 0 512 0 0 cm
+/Im0 Do
+Q
+endstream
+endobj
+% A JP2 image of 512 by 512 pixels in sYCC (colour box 18), with three
+% components of one size (4:4:4). Each sample is 128, so the image is grey.
+{{object 5 0}} <<
+  /Type /XObject
+  /Subtype /Image
+  /Width 512
+  /Height 512
+  /BitsPerComponent 8
+  /Filter [/ASCIIHexDecode /JPXDecode]
+  {{streamlen}}
+>>
+stream
+0000000c6a5020200d0a870a00000014667479706a703220000000006a703220
+0000002d6a703268000000166968647200000200000002000003070700000000
+000f636f6c7201000000000012000000626a703263ff4fff51002f0000000002
+0000000200000000000000000000000200000002000000000000000000000307
+0101070101070101ff52000c00000001000004040001ff5c00044048ff90000a
+0000000000110001ff93000000ffd9>
+endstream
+endobj
+{{xref}}
+{{trailer}}
+{{startxref}}
+%%EOF

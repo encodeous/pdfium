@@ -23,6 +23,7 @@
 #include "core/fpdfdoc/cpdf_interactiveform.h"
 #include "core/fxcrt/cfx_bidi_resolver.h"
 #include "core/fxcrt/notreached.h"
+#include "core/fxcrt/work_meter.h"
 #include "core/fxge/cfx_gemodule.h"
 #include "core/fxge/cfx_renderdevice.h"
 #include "core/fxge/dib/cfx_dibitmap.h"
@@ -245,6 +246,9 @@ void FFLCommon(FPDF_FORMHANDLE hHandle,
 #endif
   }
 
+  CPDF_Page* pdf_page = pPage->AsPDFPage();
+  fxcrt::WorkMeter::Scope work(pdf_page ? pdf_page->StartRenderWork()
+                                        : nullptr);
   CPDF_Document* pPDFDoc = pPage->GetDocument();
   CPDFSDK_PageView* pPageView = FormHandleToPageView(hHandle, fpdf_page);
 
@@ -857,6 +861,8 @@ FPDF_EXPORT void FPDF_CALLCONV FORM_OnAfterLoadPage(FPDF_PAGE page,
     return;
   }
 
+  CPDF_Page* pdf_page = CPDFPageFromFPDFPage(page);
+  fxcrt::WorkMeter::Scope work(pdf_page ? pdf_page->load_work() : nullptr);
   if (CPDFSDK_PageView* pPageView = FormHandleToPageView(hHandle, page)) {
     pPageView->SetValid(true);
   }

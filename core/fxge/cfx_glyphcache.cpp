@@ -15,11 +15,13 @@
 #include "core/fxcrt/numerics/safe_conversions.h"
 #include "core/fxcrt/span.h"
 #include "core/fxcrt/to_underlying.h"
+#include "core/fxcrt/work_meter.h"
 #include "core/fxge/cfx_font.h"
 #include "core/fxge/cfx_gemodule.h"
 #include "core/fxge/cfx_glyphbitmap.h"
 #include "core/fxge/cfx_path.h"
 #include "core/fxge/cfx_substfont.h"
+#include "core/fxge/dib/cfx_dibitmap.h"
 #include "core/fxge/fx_font.h"
 
 #if BUILDFLAG(IS_APPLE)
@@ -235,6 +237,16 @@ CFX_GlyphBitmap* CFX_GlyphCache::LookUpGlyphBitmap(
   std::unique_ptr<CFX_GlyphBitmap> pGlyphBitmap =
       RenderGlyph(glyph_index, is_cid_font, font->IsVertical(), matrix,
                   dest_width, anti_alias, font->GetSubstFont());
+  // The cache keeps each glyph while the font lives, so each new glyph counts.
+  if (pGlyphBitmap) {
+    RetainPtr<const CFX_DIBitmap> bitmap = pGlyphBitmap->GetBitmap();
+    if (!fxcrt::WorkMeter::Count(
+            fxcrt::WorkMeter::kImageBytes,
+            uint64_t{bitmap->GetPitch()} *
+                static_cast<uint32_t>(bitmap->GetHeight()))) {
+      return nullptr;
+    }
+  }
   CFX_GlyphBitmap* pResult = pGlyphBitmap.get();
   (*pSizeCache)[glyph_index] = std::move(pGlyphBitmap);
   return pResult;

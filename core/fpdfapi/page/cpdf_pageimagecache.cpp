@@ -116,6 +116,17 @@ CPDF_PageImageCache::CPDF_PageImageCache(CPDF_Page* pPage) : page_(pPage) {}
 CPDF_PageImageCache::~CPDF_PageImageCache() = default;
 
 void CPDF_PageImageCache::CacheOptimization(int32_t dwLimitCacheSize) {
+  // An image too large to realize decodes again at each draw anyway, so the
+  // cache does not keep it.
+  std::vector<const CPDF_Stream*> huge;
+  for (const auto& it : image_cache_) {
+    if (it.second->EstimateSize() >= kHugeImageSize) {
+      huge.push_back(it.first.Get());
+    }
+  }
+  for (const CPDF_Stream* stream : huge) {
+    ClearImageCacheEntry(stream);
+  }
   if (cache_size_ <= (uint32_t)dwLimitCacheSize) {
     return;
   }
@@ -147,6 +158,7 @@ void CPDF_PageImageCache::CacheOptimization(int32_t dwLimitCacheSize) {
   while (i < nCount && cache_size_ > (uint32_t)dwLimitCacheSize) {
     ClearImageCacheEntry(cache_info[i++].pStream);
   }
+
 }
 
 void CPDF_PageImageCache::ClearImageCacheEntry(const CPDF_Stream* pStream) {

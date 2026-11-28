@@ -490,7 +490,11 @@ RetainPtr<CPDF_IccProfile> CPDF_DocPageData::GetIccProfile(
   }
 
   auto pAccessor = pdfium::MakeRetain<CPDF_StreamAcc>(pProfileStream);
-  pAccessor->LoadAllDataFiltered();
+  {
+    // The document keeps the profile, so its own meter counts it.
+    fxcrt::WorkMeter::Scope work(GetDocument()->work());
+    pAccessor->LoadAllDataFiltered();
+  }
 
   // This should not fail, as the caller should have checked this already.
   const int expected_components = pProfileStream->GetDict()->GetIntegerFor("N");
@@ -536,7 +540,11 @@ RetainPtr<CPDF_StreamAcc> CPDF_DocPageData::GetFontFileStreamAcc(
   }
 
   auto font_acc = pdfium::MakeRetain<CPDF_StreamAcc>(font_stream);
-  font_acc->LoadAllDataFilteredWithEstimatedSize(org_size);
+  {
+    // The document keeps the program, so its own meter counts it.
+    fxcrt::WorkMeter::Scope work(GetDocument()->work());
+    font_acc->LoadAllDataFilteredWithEstimatedSize(org_size);
+  }
   font_file_map_[std::move(font_stream)] = font_acc;
   return font_acc;
 }

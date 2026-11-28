@@ -32,6 +32,7 @@
 #include "core/fxcrt/fx_extension.h"
 #include "core/fxcrt/fx_safe_types.h"
 #include "core/fxcrt/span_util.h"
+#include "core/fxcrt/work_meter.h"
 #include "core/fxge/calculate_pitch.h"
 
 #if defined(PDF_ENABLE_BROTLI)
@@ -67,7 +68,10 @@ uint32_t DecodeAllScanlines(std::unique_ptr<ScanlineDecoder> pDecoder) {
 
   FX_SAFE_UINT32 size = maybe_size.value();
   size *= height;
-  if (size.ValueOrDefault(0) == 0) {
+  // The walk decodes the whole image, as a render does.
+  if (size.ValueOrDefault(0) == 0 ||
+      !fxcrt::WorkMeter::Count(fxcrt::WorkMeter::kImageBytes,
+                               uint64_t{maybe_size.value()} * height)) {
     return FX_INVALID_OFFSET;
   }
 
@@ -94,16 +98,15 @@ uint32_t DecodeInlineStream(pdfium::span<const uint8_t> src_span,
   DCHECK_NE(decoder, "LZW");
   DCHECK_NE(decoder, "RL");
 
-  if (decoder == "FlateDecode") {
-    return FlateOrLZWDecode(/*use_lzw=*/false, src_span, pParam.Get(),
-                            /*estimated_size=*/orig_size)
-        .bytes_consumed;
-  }
-  if (decoder == "LZWDecode") {
-    return FlateOrLZWDecode(
-               /*use_lzw=*/true, src_span, pParam.Get(),
-               /*estimated_size=*/0)
-        .bytes_consumed;
+  if (decoder == "FlateDecode" || decoder == "LZWDecode") {
+    // The walk decodes the whole stream, so its output counts.
+    const bool lzw = decoder == "LZWDecode";
+    DataAndBytesConsumed decoded = FlateOrLZWDecode(
+        lzw, src_span, pParam.Get(), /*estimated_size=*/lzw ? 0 : orig_size);
+    return fxcrt::WorkMeter::Count(fxcrt::WorkMeter::kStreamBytes,
+                                   decoded.data.size())
+               ? decoded.bytes_consumed
+               : FX_INVALID_OFFSET;
   }
   if (decoder == "DCTDecode") {
     // DecodeAllScanlines() only walks the image to find where its stream ends;
@@ -388,6 +391,10 @@ RetainPtr<CPDF_Object> CPDF_StreamParser::ReadNextObject(
       RetainPtr<CPDF_Object> object = ReadNextObject(
           allow_nested_array, /*in_array=*/true, recursion_level + 1);
       if (object) {
+        // Past the work limits, the array does not read.
+        if (!fxcrt::WorkMeter::Count(fxcrt::WorkMeter::kPoints, 1)) {
+          return nullptr;
+        }
         array->Append(std::move(object));
         continue;
       }

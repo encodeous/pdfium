@@ -19,6 +19,7 @@
 #include "core/fxcrt/fx_safe_types.h"
 #include "core/fxcrt/fx_string.h"
 #include "core/fxcrt/numerics/safe_conversions.h"
+#include "core/fxcrt/work_meter.h"
 
 namespace {
 
@@ -150,6 +151,12 @@ bool CPDF_PSProc::Parse(CPDF_SimpleParser* parser, int depth) {
 }
 
 bool CPDF_PSProc::Execute(CPDF_PSEngine* pEngine) {
+  // Each run of a function counts its operators, as the work of the shading
+  // or the colour that runs it.
+  if (!fxcrt::WorkMeter::Count(fxcrt::WorkMeter::kPatternPixels,
+                               operators_.size())) {
+    return false;
+  }
   for (size_t i = 0; i < operators_.size(); ++i) {
     const PDF_PSOP op = operators_[i]->GetOp();
     if (op == PSOP_PROC) {

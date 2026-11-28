@@ -15,6 +15,7 @@
 #include "core/fpdfapi/render/cpdf_progressiverenderer.h"
 #include "core/fpdfapi/render/cpdf_renderoptions.h"
 #include "core/fpdfdoc/cpdf_annotlist.h"
+#include "core/fxcrt/work_meter.h"
 #include "core/fxge/cfx_renderdevice.h"
 #include "fpdfsdk/cpdfsdk_helpers.h"
 #include "fpdfsdk/cpdfsdk_pauseadapter.h"
@@ -29,6 +30,7 @@ void RenderPageImpl(CPDF_PageRenderContext* context,
                     const FPDF_COLORSCHEME* color_scheme,
                     bool need_to_restore,
                     CPDFSDK_PauseAdapter* pause) {
+  fxcrt::WorkMeter::Scope work(pPage->StartRenderWork());
   if (!context->options_) {
     context->options_ = std::make_unique<CPDF_RenderOptions>();
   }

@@ -646,4 +646,20 @@ TEST(fxcodec, ColorSyccToRGB) {
   FX_Free(img.comps);
 }
 
+TEST(fxcodec, OpjFreeChecksTheHeader) {
+  // A block that opj_malloc() did not give, with zeros where its header would
+  // be. opj_free() and opj_realloc() of it end the process.
+  // The header is 16 bytes.
+  uint8_t* base = FX_Alloc(uint8_t, 16 + 64);
+  void* block = UNSAFE_TODO(base + 16);
+  EXPECT_DEATH_IF_SUPPORTED(opj_free(block), "");
+  EXPECT_DEATH_IF_SUPPORTED(opj_realloc(block, 128), "");
+  FX_Free(base);
+
+  // A block of opj_malloc() passes.
+  void* mine = opj_realloc(opj_malloc(64), 128);
+  ASSERT_TRUE(mine);
+  opj_free(mine);
+}
+
 }  // namespace fxcodec

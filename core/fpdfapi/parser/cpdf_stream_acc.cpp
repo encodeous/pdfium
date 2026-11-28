@@ -16,6 +16,7 @@
 #include "core/fxcrt/check_op.h"
 #include "core/fxcrt/compiler_specific.h"
 #include "core/fxcrt/data_vector.h"
+#include "core/fxcrt/work_meter.h"
 
 CPDF_StreamAcc::CPDF_StreamAcc(RetainPtr<const CPDF_Stream> pStream)
     : stream_(std::move(pStream)) {}
@@ -39,6 +40,12 @@ void CPDF_StreamAcc::LoadAllData(bool bRawAccess,
     ProcessRawData();
   } else {
     ProcessFilteredData(estimated_size, bImageAcc);
+  }
+  // Past the work limits, a stream gives no data. An image counts
+  // the bytes of its decode instead.
+  if (!bImageAcc &&
+      !fxcrt::WorkMeter::Count(fxcrt::WorkMeter::kStreamBytes, GetSize())) {
+    data_ = DataVector<uint8_t>();
   }
 }
 

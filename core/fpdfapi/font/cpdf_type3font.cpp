@@ -18,6 +18,7 @@
 #include "core/fxcrt/autorestorer.h"
 #include "core/fxcrt/check.h"
 #include "core/fxcrt/fx_system.h"
+#include "core/fxcrt/work_meter.h"
 
 namespace {
 
@@ -137,6 +138,10 @@ CPDF_Type3Char* CPDF_Type3Font::LoadChar(uint32_t charcode) {
   it = cache_map_.find(charcode);
   if (it != cache_map_.end()) {
     return it->second.get();
+  }
+  // A glyph that the work limits cut is not kept.
+  if (fxcrt::WorkMeter::Stopped()) {
+    return nullptr;
   }
 
   pNewChar->Transform(pForm.get(), font_matrix_);

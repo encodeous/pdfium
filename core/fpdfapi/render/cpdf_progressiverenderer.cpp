@@ -16,6 +16,7 @@
 #include "core/fpdfapi/render/cpdf_renderstatus.h"
 #include "core/fxcrt/check.h"
 #include "core/fxcrt/pauseindicator_iface.h"
+#include "core/fxcrt/work_meter.h"
 #include "core/fxge/cfx_renderdevice.h"
 
 CPDF_ProgressiveRenderer::CPDF_ProgressiveRenderer(
@@ -75,6 +76,11 @@ void CPDF_ProgressiveRenderer::Continue(PauseIndicatorIface* pPause) {
     int nObjsToGo = kStepLimit;
     bool is_mask = false;
     while (iter != iterEnd) {
+      // Past the work limits, the render stops.
+      if (fxcrt::WorkMeter::Stopped()) {
+        status_ = kFailed;
+        return;
+      }
       CPDF_PageObject* pCurObj = iter->get();
       if (pCurObj->IsActive() && pCurObj->GetRect().left <= clip_rect_.right &&
           pCurObj->GetRect().right >= clip_rect_.left &&
@@ -96,9 +102,11 @@ void CPDF_ProgressiveRenderer::Continue(PauseIndicatorIface* pPause) {
                 pCurObj, current_layer_->GetMatrix(), pPause)) {
           return;
         }
-        if (pCurObj->IsImage() && render_status_->GetRenderOptions()
-                                      .GetOptions()
-                                      .bLimitedImageCache) {
+        // A form can draw images too.
+        if ((pCurObj->IsImage() || pCurObj->IsForm()) &&
+            render_status_->GetRenderOptions()
+                .GetOptions()
+                .bLimitedImageCache) {
           context_->GetPageCache()->CacheOptimization(
               render_status_->GetRenderOptions().GetCacheSizeLimit());
         }

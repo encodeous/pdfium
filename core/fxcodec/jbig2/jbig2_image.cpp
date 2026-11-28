@@ -22,6 +22,7 @@
 #include "core/fxcrt/fx_safe_types.h"
 #include "core/fxcrt/notreached.h"
 #include "core/fxcrt/span_util.h"
+#include "core/fxcrt/work_meter.h"
 #include "core/fxcrt/zip.h"
 
 using fxcrt::FromBE32;
@@ -74,7 +75,10 @@ CJBig2_Image::CJBig2_Image(int32_t w, int32_t h) {
   }
 
   int32_t stride_pixels = FxAlignToBoundary<32>(w);
-  if (h > kMaxImagePixels / stride_pixels) {
+  if (h > kMaxImagePixels / stride_pixels ||
+      !fxcrt::WorkMeter::Count(fxcrt::WorkMeter::kImageBytes,
+                               uint64_t{static_cast<uint32_t>(stride_pixels)} /
+                                   8 * h)) {
     return;
   }
 
@@ -334,7 +338,10 @@ void CJBig2_Image::SubImageSlow(uint32_t x,
 }
 
 void CJBig2_Image::Expand(int32_t h, bool v) {
-  if (!has_data() || h <= height_ || h > kMaxImageBytes / stride_) {
+  if (!has_data() || h <= height_ || h > kMaxImageBytes / stride_ ||
+      !fxcrt::WorkMeter::Count(fxcrt::WorkMeter::kImageBytes,
+                               uint64_t{static_cast<uint32_t>(h - height_)} *
+                                   static_cast<uint32_t>(stride_))) {
     return;
   }
 

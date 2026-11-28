@@ -21,6 +21,7 @@
 #include "core/fpdfapi/render/cpdf_renderstatus.h"
 #include "core/fxcrt/fx_safe_types.h"
 #include "core/fxcrt/span_util.h"
+#include "core/fxcrt/work_meter.h"
 #include "core/fxge/cfx_renderdevice.h"
 #include "core/fxge/dib/cfx_dibitmap.h"
 
@@ -31,6 +32,22 @@ std::optional<int> CheckedFloatToInt(float value) {
     return std::nullopt;
   }
   return static_cast<int>(value);
+}
+
+// The cells of the columns and the rows from the first to the last, times
+// `cost`, at most UINT64_MAX.
+uint64_t CellWork(int min_col,
+                  int max_col,
+                  int min_row,
+                  int max_row,
+                  uint64_t cost) {
+  if (max_col < min_col || max_row < min_row) {
+    return 0;
+  }
+  pdfium::CheckedNumeric<uint64_t> work = int64_t{max_col} - min_col + 1;
+  work *= int64_t{max_row} - min_row + 1;
+  work *= cost;
+  return work.ValueOrDefault(std::numeric_limits<uint64_t>::max());
 }
 
 }  // namespace
@@ -162,6 +179,13 @@ RetainPtr<CFX_DIBitmap> CPDF_RenderTiling::Draw(
           pPageObj->general_state().GetFillAlpha());
     }
 
+    // Each cell draws the objects of the pattern again.
+    if (!fxcrt::WorkMeter::Count(
+            fxcrt::WorkMeter::kObjects,
+            CellWork(min_col, max_col, min_row, max_row,
+                     std::max<size_t>(pPatternForm->GetPageObjectCount(), 1)))) {
+      return nullptr;
+    }
     RetainPtr<const CPDF_Dictionary> pFormResource =
         pPatternForm->GetDict()->GetDictFor("Resources");
     for (int col = min_col; col <= max_col; col++) {
@@ -242,6 +266,12 @@ RetainPtr<CFX_DIBitmap> CPDF_RenderTiling::Draw(
     return nullptr;
   }
 
+  if (!fxcrt::WorkMeter::Count(
+          fxcrt::WorkMeter::kPatternPixels,
+          CellWork(min_col, max_col, min_row, max_row,
+                   uint64_t{static_cast<uint32_t>(width * height)}))) {
+    return nullptr;
+  }
   pdfium::span<const uint8_t> src_buf = pPatternBitmap->GetBuffer();
   for (int col = min_col; col <= max_col; col++) {
     for (int row = min_row; row <= max_row; row++) {

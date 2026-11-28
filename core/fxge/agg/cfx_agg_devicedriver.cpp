@@ -341,7 +341,10 @@ void RasterizeStroke(agg::rasterizer_scanline_aa* rasterizer,
   bool should_apply_dash_pattern = !dash_array.empty();
   if (should_apply_dash_pattern) {
     float dash_cycle_len = 0.0f;
-    for (float val : dash_array) {
+    // AGG keeps only the first entries, so the cycle is of those.
+    for (float val : pdfium::span(dash_array)
+                         .first(std::min<size_t>(
+                             dash_array.size(), agg::vcgen_dash::max_dashes))) {
       // Reject non-finite values (NaN, Infinity) per PDF spec
       if (!std::isfinite(val)) {
         should_apply_dash_pattern = false;
@@ -360,7 +363,8 @@ void RasterizeStroke(agg::rasterizer_scanline_aa* rasterizer,
     // If the dash cycle length is less than this value, the gaps would
     // be nearly invisible, but rendering them would cause significant
     // performance overhead.
-    if (dash_cycle_len * scale < kMinDashCycleThreshold) {
+    // A cycle that is not a number strokes solid too.
+    if (!(dash_cycle_len * scale >= kMinDashCycleThreshold)) {
       should_apply_dash_pattern = false;
     }
   }

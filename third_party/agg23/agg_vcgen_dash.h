@@ -27,9 +27,11 @@ namespace agg
 {
 class vcgen_dash 
 {
+public:
     enum max_dashes_e {
         max_dashes = 32
     };
+private:
     enum status_e {
         initial,
         ready,
