@@ -136,6 +136,14 @@ The changes, squashed into one commit on top of upstream at each roll (its messa
    and compares the next render with the render of a document that no cancel cut. A third test renders two documents
    of one file while the pages of one of them close and load again, and then that document closes. A fourth test opens
    a document of one file on each thread with no font info, so that the documents share a multiple master face.
+13. **Check a page of a nested page tree without the whole file.** The check of a page (`FPDFAvail_IsPageAvail`) of
+   a file that is not linearized walks the page tree. Upstream fails the walk for each page whose index is at least
+   the count of the kids of a node, so it asks for the whole file for most pages of a book. The walk now counts the
+   pages of each kid, and fails only when the whole tree does not hold the page. A tree that names a node twice, or
+   that passes the depth limit, fails the walk too, so the walk never grows past the objects of the file. A failed
+   walk asks for the whole file, as upstream does. With the embedder tests
+   `FPDFDataAvailEmbedderTest.LoadPageOfNestedPageTree` (`page_tree_nested.in`) and
+   `PageTreeThatSharesANodeNeedsTheWholeFile` (`page_tree_shared_node.in`).
 
 ## Building
 
@@ -172,6 +180,28 @@ lld and Debian sysroot), and packages `dist/pdfium-linux-x64.tgz` (`lib/libpdfiu
 `BUILD_INFO`: pdfium-binaries' layout) and `dist/pdfium-linux-x64-static.tgz` (the same with `lib/libpdfium.a`), each
 with its `.sha256`, and `BUILD_INFO.linux`. `build-linux.py unittests` runs `pdfium_unittests`.
 
+### WebAssembly
+
+`fork/build-linux.py build` also builds `pdfium_static` for `wasm32-wasip1`, into `dist/pdfium-wasm32.tgz`
+(`lib/libpdfium.a`, `include/`, `licenses/`, `BUILD_INFO`). The compiler is the clang of wasi-sdk 34, which `sync`
+downloads into `wasi-sdk/` in the gclient root (the archive's SHA-256 is in the script). The build needs no change to
+PDFium or to Chromium's `build/`:
+
+- `gn gen out/wasm32` with the Linux args and `use_custom_libcxx=false custom_toolchain="//fork/wasm:wasm32"`. gn
+  configures the build as for Linux x64.
+- The tools of the toolchain (`fork/wasm/clang`, `clang++`, `llvm-ar`, ...) are links to `fork/wasm/clang.py`. It
+  drops the flags of the x64 target, its sysroot and the x86 SIMD of zlib and libjpeg-turbo. It compiles each x86-only
+  object empty, adds `--target=wasm32-wasip1`, the sysroot of wasi-sdk and `-mllvm -wasm-enable-sjlj
+  -mexception-handling`, the wasm exceptions that libjpeg-turbo's `setjmp` needs. The archive keeps only wasm objects,
+  so nasm's x86 objects stay out.
+
+The locks of the multi-threaded changes need no flag. The wasip1 libc++ of wasi-sdk builds `std::mutex` and
+`std::shared_mutex` over the pthread stubs of wasi-libc, which never block in one thread. The library holds no C or
+C++ runtime. Link it with wasi-sdk's `libc++`, `libc++abi`, `libc`, `libsetjmp`, `libwasi-emulated-mman` and
+`libwasi-emulated-getpid`, for `wasm32-wasip1` with `-mllvm -wasm-enable-sjlj -mexception-handling`. A host
+supplies the WASI imports. A document then draws as on Linux, except fonts that the file does not embed: no
+system fonts exist, so PDFium uses its own standard fonts.
+
 ### Static libraries
 
 Each build also archives `pdfium_static` (change 9): one `libpdfium.a` per platform that holds all of PDFium, its
@@ -193,8 +223,8 @@ Releases are named **`chromium-<n>-<build>`**: the upstream branch number and th
 (`chromium-8127-1`, `chromium-8127-2` after a change to the fork or an upstream fix on the same branch,
 `chromium-8150-1` after a roll). The tag points at the commit on `fork/chromium-<n>` the release was built from.
 Assets: `PDFium.xcframework.zip`, `PDFium-static.xcframework.zip`, their `.sha256`, `LICENSES.txt` and `BUILD_INFO`
-(commit, upstream, the fork's changes, toolchain, gn args), and `pdfium-linux-x64.tgz` and `pdfium-linux-x64-static.tgz` with
-their `.sha256`, built from the same commit.
+(commit, upstream, the fork's changes, toolchain, gn args), and `pdfium-linux-x64.tgz`, `pdfium-linux-x64-static.tgz`
+and `pdfium-wasm32.tgz` with their `.sha256`, built from the same commit.
 
 A release is built and published in CI: push its tag, an annotated tag on the commit of `fork/chromium-<n>`
 to release, and `.github/workflows/release.yml` does the rest. Push the branch first, so the tag extends it:

@@ -32,7 +32,7 @@ g() { git -C $SRC "$@"; }
 
 zip=$dist/PDFium.xcframework.zip
 static=$dist/PDFium-static.xcframework.zip
-linux=($dist/pdfium-linux-x64.tgz $dist/pdfium-linux-x64-static.tgz)
+linux=($dist/pdfium-linux-x64.tgz $dist/pdfium-linux-x64-static.tgz $dist/pdfium-wasm32.tgz)
 for f in $zip $zip.sha256 $static $static.sha256 $dist/LICENSES.txt $dist/BUILD_INFO $linux ${^linux}.sha256 $dist/BUILD_INFO.linux; do
   [[ -f $f ]] || die "$f is missing"
 done
@@ -70,6 +70,8 @@ notes=$(mktemp)
   print "**pdfium-linux-x64.tgz** (\`fork/build-linux.py\`; \`lib/libpdfium.so\`, \`include/\`, the licences): SHA-256 \`$(cut -d' ' -f1 $dist/pdfium-linux-x64.tgz.sha256)\`"
   print
   print "**pdfium-linux-x64-static.tgz** (the same with \`lib/libpdfium.a\`, Chromium's libc++ inside): SHA-256 \`$(cut -d' ' -f1 $dist/pdfium-linux-x64-static.tgz.sha256)\`"
+  print
+  print "**pdfium-wasm32.tgz** (the same with \`lib/libpdfium.a\` for wasm32-wasip1, which links the libc and libc++ of wasi-sdk 34): SHA-256 \`$(cut -d' ' -f1 $dist/pdfium-wasm32.tgz.sha256)\`"
   print
   print '```'
   sed -n '/^version:/,$p' $dist/BUILD_INFO
