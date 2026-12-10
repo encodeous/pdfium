@@ -19,6 +19,7 @@
 #include "core/fxcrt/check.h"
 #include "core/fxcrt/fx_safe_types.h"
 #include "core/fxcrt/notreached.h"
+#include "core/fxcrt/work_meter.h"
 
 namespace {
 
@@ -49,6 +50,7 @@ CPDF_ShadingPattern* CPDF_ShadingPattern::AsShadingPattern() {
 }
 
 bool CPDF_ShadingPattern::Load() {
+  std::lock_guard<std::mutex> lock(lock_);
   if (shading_type_ != kInvalidShading) {
     return true;
   }
@@ -85,6 +87,13 @@ bool CPDF_ShadingPattern::Load() {
   // The color space is required and cannot be a Pattern space, according to the
   // ISO 32000-1:2008 spec, table 78.
   if (!cs_ || cs_->GetFamily() == CPDF_ColorSpace::Family::kPattern) {
+    return false;
+  }
+  // A stop can cut the functions or the colour space, so a later load runs
+  // again.
+  if (fxcrt::WorkMeter::Stopped()) {
+    functions_.clear();
+    cs_.Reset();
     return false;
   }
 

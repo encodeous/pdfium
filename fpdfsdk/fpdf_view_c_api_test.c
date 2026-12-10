@@ -28,6 +28,7 @@
 #include "public/fpdf_structtree.h"
 #include "public/fpdf_sysfontinfo.h"
 #include "public/fpdf_text.h"
+#include "public/fpdf_threads.h"
 #include "public/fpdf_thumbnail.h"
 #include "public/fpdf_transformpage.h"
 #include "public/fpdfview.h"
@@ -178,7 +179,9 @@ int CheckPDFiumCApi() {
     CHK(FPDFFont_GetFamilyName);
     CHK(FPDFFont_GetFlags);
     CHK(FPDFFont_GetFontData);
+    CHK(FPDFFont_GetGlyphIndex);
     CHK(FPDFFont_GetGlyphPath);
+    CHK(FPDFFont_GetGlyphPathByIndex);
     CHK(FPDFFont_GetGlyphWidth);
     CHK(FPDFFont_GetIsEmbedded);
     CHK(FPDFFont_GetItalicAngle);
@@ -233,6 +236,7 @@ int CheckPDFiumCApi() {
     CHK(FPDFPageObj_GetMarkedContentID);
     CHK(FPDFPageObj_GetMatrix);
     CHK(FPDFPageObj_GetRenderedFillPattern);
+    CHK(FPDFPageObj_HasTilingFillPattern);
     CHK(FPDFPageObj_GetRenderedStrokePattern);
     CHK(FPDFPageObj_GetRotatedBounds);
     CHK(FPDFPageObj_GetStrokeColor);
@@ -278,6 +282,8 @@ int CheckPDFiumCApi() {
     CHK(FPDFPath_LineTo);
     CHK(FPDFPath_MoveTo);
     CHK(FPDFPath_SetDrawMode);
+    CHK(FPDFTextObj_CountCharCodes);
+    CHK(FPDFTextObj_GetCharCode);
     CHK(FPDFTextObj_GetFont);
     CHK(FPDFTextObj_GetFontSize);
     CHK(FPDFTextObj_GetRenderedBitmap);
@@ -455,6 +461,7 @@ int CheckPDFiumCApi() {
     CHK(FPDFText_GetBoundedText);
     CHK(FPDFText_GetCharAngle);
     CHK(FPDFText_GetCharBox);
+    CHK(FPDFText_GetCharCode);
     CHK(FPDFText_GetCharIndexAtPos);
     CHK(FPDFText_GetCharOrigin);
     CHK(FPDFText_GetFillColor);
@@ -474,6 +481,18 @@ int CheckPDFiumCApi() {
     CHK(FPDFText_IsGenerated);
     CHK(FPDFText_IsHyphen);
     CHK(FPDFText_LoadPage);
+    CHK(FPDFText_SetTextOnlyFonts);
+
+    // fpdf_threads.h
+    CHK(FPDFPage_PrepareAnnots);
+    CHK(FPDFText_LoadUnrotatedPage);
+    CHK(FPDFWork_Cancel);
+    CHK(FPDFWork_Create);
+    CHK(FPDFWork_Destroy);
+    CHK(FPDFWork_GetLimitExceeded);
+    CHK(FPDF_FFLDrawWithWork);
+    CHK(FPDF_LoadPageWithWork);
+    CHK(FPDF_RenderPageBitmapWithWork);
 
     // fpdf_thumbnail.h
     CHK(FPDFPage_GetDecodedThumbnailData);
@@ -511,6 +530,7 @@ int CheckPDFiumCApi() {
     CHK(FPDFBitmap_GetHeight);
     CHK(FPDFBitmap_GetStride);
     CHK(FPDFBitmap_GetWidth);
+    CHK(FPDFPage_GetWorkLimitExceeded);
 #ifdef PDF_ENABLE_XFA
     CHK(FPDF_BStr_Clear);
     CHK(FPDF_BStr_Init);
@@ -527,6 +547,7 @@ int CheckPDFiumCApi() {
 #endif
     CHK(FPDF_GetDocPermissions);
     CHK(FPDF_GetDocUserPermissions);
+    CHK(FPDF_GetDocumentWork);
     CHK(FPDF_GetFileVersion);
     CHK(FPDF_GetLastError);
     CHK(FPDF_GetNamedDest);
@@ -566,6 +587,8 @@ int CheckPDFiumCApi() {
 #if defined(_WIN32)
     CHK(FPDF_SetPrintMode);
 #endif
+    CHK(FPDF_SetDefaultWorkLimits);
+    CHK(FPDF_SetPageWorkLimits);
     CHK(FPDF_SetSandBoxPolicy);
     CHK(FPDF_VIEWERREF_GetDuplex);
     CHK(FPDF_VIEWERREF_GetName);

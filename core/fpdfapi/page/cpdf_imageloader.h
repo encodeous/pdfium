@@ -8,13 +8,16 @@
 #define CORE_FPDFAPI_PAGE_CPDF_IMAGELOADER_H_
 
 #include "core/fpdfapi/page/cpdf_colorspace.h"
+#include "core/fpdfapi/page/cpdf_pageimagecache.h"
+#include "core/fxcrt/fx_coordinates.h"
 #include "core/fxcrt/retain_ptr.h"
 #include "core/fxcrt/unowned_ptr.h"
 
 class CFX_DIBBase;
+class CPDF_DIB;
 class CPDF_Dictionary;
+class CPDF_Image;
 class CPDF_ImageObject;
-class CPDF_PageImageCache;
 class CPDF_TransferFunc;
 class PauseIndicatorIface;
 
@@ -41,14 +44,22 @@ class CPDF_ImageLoader {
   uint32_t MatteColor() const { return matte_color_; }
 
  private:
-  void Finish();
+  void Finish(bool success);
 
   uint32_t matte_color_ = 0;
   bool cached_ = false;
   RetainPtr<CFX_DIBBase> bitmap_;
   RetainPtr<CFX_DIBBase> mask_;
+  // The decode in progress. The loader decodes on its own, and not in the
+  // image, which the draws on other threads share.
+  RetainPtr<CPDF_DIB> dib_;
+  RetainPtr<CPDF_Image> image_;
+  // The cache whose decode the loader uses, or that waits for its decode.
   UnownedPtr<CPDF_PageImageCache> cache_;
-  UnownedPtr<const CPDF_ImageObject> image_object_;
+  // Whether the draws of the image on other threads wait for this decode.
+  bool storing_ = false;
+  CFX_Size max_size_required_;
+  CPDF_PageImageCache::Context context_;
 };
 
 #endif  // CORE_FPDFAPI_PAGE_CPDF_IMAGELOADER_H_

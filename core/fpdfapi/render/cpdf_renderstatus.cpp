@@ -60,6 +60,7 @@
 #include "core/fxcrt/span.h"
 #include "core/fxcrt/stl_util.h"
 #include "core/fxcrt/unowned_ptr.h"
+#include "core/fxcrt/work_meter.h"
 #include "core/fxcrt/zip.h"
 #include "core/fxge/cfx_fillrenderoptions.h"
 #include "core/fxge/cfx_gemodule.h"
@@ -79,7 +80,7 @@
 namespace {
 
 constexpr int kRenderMaxRecursionDepth = 64;
-int g_CurrentRecursionDepth = 0;
+thread_local int g_CurrentRecursionDepth = 0;
 
 CFX_FillRenderOptions GetFillOptionsForDrawPathWithBlend(
     const CPDF_RenderOptions::Options& options,
@@ -215,7 +216,7 @@ void CPDF_RenderStatus::RenderObjectList(
   CFX_FloatRect clip_rect = mtObj2Device.GetInverse().TransformRect(
       CFX_FloatRect(device_->GetClipBox()));
   for (const auto& pCurObj : *pObjectHolder) {
-    if (pCurObj.get() == stop_obj_) {
+    if (pCurObj.get() == stop_obj_ || fxcrt::WorkMeter::Stopped()) {
       stopped_ = true;
       return;
     }
@@ -485,13 +486,11 @@ FX_ARGB CPDF_RenderStatus::GetFillArgbForType3(CPDF_PageObject* pObj) const {
       static_cast<int32_t>((pObj->general_state().GetFillAlpha() * 255));
   RetainPtr<const CPDF_Object> pTR = pObj->general_state().GetTR();
   if (pTR) {
-    if (!pObj->general_state().GetTransferFunc()) {
-      pObj->mutable_general_state().SetTransferFunc(
-          GetTransferFunc(std::move(pTR)));
-    }
-    if (pObj->general_state().GetTransferFunc()) {
-      colorref =
-          pObj->general_state().GetTransferFunc()->TranslateColor(colorref);
+    // Each render asks the document, and writes nothing to the object, which
+    // other renders read.
+    RetainPtr<CPDF_TransferFunc> func = GetTransferFunc(std::move(pTR));
+    if (func) {
+      colorref = func->TranslateColor(colorref);
     }
   }
   return options_.TranslateObjectFillColor(
@@ -517,13 +516,11 @@ FX_ARGB CPDF_RenderStatus::GetStrokeArgb(CPDF_PageObject* pObj) const {
                                        255);  // not rounded.
   RetainPtr<const CPDF_Object> pTR = pObj->general_state().GetTR();
   if (pTR) {
-    if (!pObj->general_state().GetTransferFunc()) {
-      pObj->mutable_general_state().SetTransferFunc(
-          GetTransferFunc(std::move(pTR)));
-    }
-    if (pObj->general_state().GetTransferFunc()) {
-      colorref =
-          pObj->general_state().GetTransferFunc()->TranslateColor(colorref);
+    // Each render asks the document, and writes nothing to the object, which
+    // other renders read.
+    RetainPtr<CPDF_TransferFunc> func = GetTransferFunc(std::move(pTR));
+    if (func) {
+      colorref = func->TranslateColor(colorref);
     }
   }
   return options_.TranslateObjectStrokeColor(
@@ -975,7 +972,9 @@ bool CPDF_RenderStatus::ProcessType3Text(CPDF_TextObject* textobj,
     matrix.e += textobj->GetCharPositions()[iChar];
     matrix.Concat(text_matrix);
     matrix.Concat(mtObj2Device);
-    if (!pType3Char->LoadBitmapFromSoleImageOfForm()) {
+    // LoadChar() made the bitmap of a sole image, and other threads draw the
+    // char, so a char that keeps its form draws it.
+    if (pType3Char->form()) {
       if (!glyphs.empty()) {
         for (size_t i = 0; i < iChar; ++i) {
           const TextGlyphPos& glyph = glyphs[i];
@@ -1003,6 +1002,12 @@ bool CPDF_RenderStatus::ProcessType3Text(CPDF_TextObject* textobj,
       const auto* pForm = static_cast<const CPDF_Form*>(pType3Char->form());
       RetainPtr<const CPDF_Dictionary> pFormResource =
           pForm->GetDict()->GetDictFor("Resources");
+      // Each character draws the objects of its glyph again.
+      if (!fxcrt::WorkMeter::Count(
+              fxcrt::WorkMeter::kObjects,
+              std::max<size_t>(pForm->GetPageObjectCount(), 1))) {
+        return true;
+      }
 
       if (fill_alpha == 255) {
         CPDF_RenderStatus status(context_, device_);
@@ -1028,7 +1033,11 @@ bool CPDF_RenderStatus::ProcessType3Text(CPDF_TextObject* textobj,
         // TODO(crbug.com/42271020): Consider adding support for
         // `FXDIB_Format::kBgraPremul`
         auto bitmap = pdfium::MakeRetain<CFX_DIBitmap>();
-        if (!bitmap->Create(rect.Width(), rect.Height(), FXDIB_Format::kBgra)) {
+        if (!fxcrt::WorkMeter::Count(
+                fxcrt::WorkMeter::kImageBytes,
+                uint64_t{static_cast<uint32_t>(rect.Width())} *
+                    static_cast<uint32_t>(rect.Height()) * 4) ||
+            !bitmap->Create(rect.Width(), rect.Height(), FXDIB_Format::kBgra)) {
           return true;
         }
         std::unique_ptr<CFX_RenderDevice> bitmap_device =

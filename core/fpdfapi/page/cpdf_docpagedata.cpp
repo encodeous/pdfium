@@ -38,8 +38,10 @@
 #include "core/fxcrt/fx_codepage.h"
 #include "core/fxcrt/fx_memory.h"
 #include "core/fxcrt/fx_safe_types.h"
+#include "core/fxcrt/locked_map.h"
 #include "core/fxcrt/scoped_set_insertion.h"
 #include "core/fxcrt/span.h"
+#include "core/fxcrt/work_meter.h"
 #include "core/fxge/cfx_charmap_resolver.h"
 #include "core/fxge/cfx_font.h"
 #include "core/fxge/cfx_standardfont.h"
@@ -183,7 +185,7 @@ CPDF_DocPageData::~CPDF_DocPageData() {
     it.second->WillBeDestroyed();
   }
   for (auto& it : font_map_) {
-    it.second->WillBeDestroyed();
+    it.second.font->WillBeDestroyed();
   }
 }
 
@@ -215,18 +217,68 @@ RetainPtr<CPDF_Font> CPDF_DocPageData::GetFont(
     return nullptr;
   }
 
-  auto it = font_map_.find(font_dict);
-  if (it != font_map_.end() && it->second) {
-    return pdfium::WrapRetain(it->second.Get());
+  {
+    std::lock_guard<std::mutex> lock(lock_);
+    auto it = font_map_.find(font_dict);
+    if (it != font_map_.end() && it->second.font) {
+      it->second.last_use = ++font_use_count_;
+      return it->second.font;
+    }
   }
 
   RetainPtr<CPDF_Font> font = CPDF_Font::Create(GetDocument(), font_dict, this);
-  if (!font) {
+  if (!font || fxcrt::WorkMeter::Stopped()) {
     return nullptr;
   }
 
-  font_map_[std::move(font_dict)].Reset(font.Get());
-  return font;
+  std::lock_guard<std::mutex> lock(lock_);
+  FontEntry& entry = font_map_[std::move(font_dict)];
+  if (!entry.font) {
+    entry.font = font;
+  }
+  entry.last_use = ++font_use_count_;
+  return entry.font;
+}
+
+void CPDF_DocPageData::PurgeUnusedFonts() {
+  // Only embedded fonts: they hold the memory, and a standard font's
+  // dictionary is a new indirect object each time GetStandardFont() makes one.
+  std::vector<RetainPtr<CPDF_Font>> purged;
+  std::unique_lock<std::mutex> lock(lock_);
+  std::vector<std::pair<uint64_t, decltype(font_map_)::iterator>> unused;
+  for (auto it = font_map_.begin(); it != font_map_.end(); ++it) {
+    const CPDF_Font* font = it->second.font.Get();
+    if (font && font->IsEmbedded() && font->HasOneRef()) {
+      unused.emplace_back(it->second.last_use, it);
+    }
+  }
+  std::sort(unused.begin(), unused.end(), [](const auto& a, const auto& b) {
+    return a.first > b.first;
+  });
+  size_t kept = 0;
+  for (auto& [last_use, it] : unused) {
+    size_t size = it->second.font->GetFont()->GetFontSpan().size();
+    if (kept + size <= unused_font_budget_) {
+      kept += size;
+      continue;
+    }
+    // Releases the font, its glyph cache (when no other font shares its
+    // face), its platform font and its font file (MaybePurgeFontFileStreamAcc).
+    purged.push_back(std::move(it->second.font));
+    font_map_.erase(it);
+  }
+  lock.unlock();
+  purged.clear();
+  lock.lock();
+  // Font programs no font uses any more (fonts share them, so ~CPDF_Font's
+  // MaybePurgeFontFileStreamAcc() may not have been the last user).
+  for (auto it = font_file_map_.begin(); it != font_file_map_.end();) {
+    if (it->second->HasOneRef()) {
+      it = font_file_map_.erase(it);
+    } else {
+      ++it;
+    }
+  }
 }
 
 RetainPtr<CPDF_Font> CPDF_DocPageData::GetStandardFont(
@@ -236,8 +288,9 @@ RetainPtr<CPDF_Font> CPDF_DocPageData::GetStandardFont(
     return nullptr;
   }
 
+  std::unique_lock<std::mutex> lock(lock_);
   for (auto& it : font_map_) {
-    CPDF_Font* font = it.second.Get();
+    CPDF_Font* font = it.second.font.Get();
     if (!font) {
       continue;
     }
@@ -259,8 +312,10 @@ RetainPtr<CPDF_Font> CPDF_DocPageData::GetStandardFont(
       continue;
     }
 
+    it.second.last_use = ++font_use_count_;
     return pdfium::WrapRetain(font);
   }
+  lock.unlock();
 
   auto dict = GetDocument()->NewIndirect<CPDF_Dictionary>();
   dict->SetNewFor<CPDF_Name>("Type", "Font");
@@ -277,7 +332,8 @@ RetainPtr<CPDF_Font> CPDF_DocPageData::GetStandardFont(
     return nullptr;
   }
 
-  font_map_[std::move(dict)].Reset(font.Get());
+  lock.lock();
+  font_map_[std::move(dict)] = {font, ++font_use_count_};
   return font;
 }
 
@@ -365,19 +421,17 @@ RetainPtr<CPDF_ColorSpace> CPDF_DocPageData::GetColorSpaceInternal(
                                  pVisited, pVisitedInternal);
   }
 
-  auto it = color_space_map_.find(pArray);
-  if (it != color_space_map_.end() && it->second) {
-    return pdfium::WrapRetain(it->second.Get());
+  if (auto found = fxcrt::FindLocked(lock_, color_space_map_, pArray)) {
+    return found;
   }
 
   RetainPtr<CPDF_ColorSpace> pCS =
       CPDF_ColorSpace::Load(GetDocument(), pArray.Get(), pVisited);
-  if (!pCS) {
+  if (!pCS || fxcrt::WorkMeter::Stopped()) {
     return nullptr;
   }
 
-  color_space_map_[std::move(pArray)].Reset(pCS.Get());
-  return pCS;
+  return fxcrt::KeepFirst(lock_, color_space_map_, std::move(pArray), pCS);
 }
 
 RetainPtr<CPDF_Pattern> CPDF_DocPageData::GetPattern(
@@ -385,9 +439,8 @@ RetainPtr<CPDF_Pattern> CPDF_DocPageData::GetPattern(
     const CFX_Matrix& matrix) {
   CHECK(pPatternObj->IsDictionary() || pPatternObj->IsStream());
 
-  auto it = pattern_map_.find(pPatternObj);
-  if (it != pattern_map_.end() && it->second) {
-    return pdfium::WrapRetain(it->second.Get());
+  if (auto found = fxcrt::FindLocked(lock_, pattern_map_, pPatternObj)) {
+    return found;
   }
 
   RetainPtr<CPDF_Pattern> pattern;
@@ -403,8 +456,11 @@ RetainPtr<CPDF_Pattern> CPDF_DocPageData::GetPattern(
     default:
       return nullptr;
   }
-  pattern_map_[pPatternObj].Reset(pattern.Get());
-  return pattern;
+  // A stop can cut the read of an indirect /XStep, /YStep, /BBox or /Matrix.
+  if (fxcrt::WorkMeter::Stopped()) {
+    return nullptr;
+  }
+  return fxcrt::KeepFirst(lock_, pattern_map_, pPatternObj, pattern);
 }
 
 RetainPtr<CPDF_ShadingPattern> CPDF_DocPageData::GetShading(
@@ -412,33 +468,38 @@ RetainPtr<CPDF_ShadingPattern> CPDF_DocPageData::GetShading(
     const CFX_Matrix& matrix) {
   CHECK(pPatternObj->IsDictionary() || pPatternObj->IsStream());
 
-  auto it = pattern_map_.find(pPatternObj);
-  if (it != pattern_map_.end() && it->second) {
-    return pdfium::WrapRetain(it->second->AsShadingPattern());
+  if (auto found = fxcrt::FindLocked(lock_, pattern_map_, pPatternObj)) {
+    return pdfium::WrapRetain(found->AsShadingPattern());
   }
 
   auto pPattern = pdfium::MakeRetain<CPDF_ShadingPattern>(
       GetDocument(), pPatternObj, true, matrix);
-  pattern_map_[pPatternObj].Reset(pPattern.Get());
-  return pPattern;
+  return pdfium::WrapRetain(
+      fxcrt::KeepFirst(lock_, pattern_map_, pPatternObj, pPattern)
+          ->AsShadingPattern());
 }
 
 RetainPtr<CPDF_Image> CPDF_DocPageData::GetImage(uint32_t dwStreamObjNum) {
   DCHECK(dwStreamObjNum);
-  auto it = image_map_.find(dwStreamObjNum);
-  if (it != image_map_.end()) {
-    return it->second;
+  if (auto found = fxcrt::FindLocked(lock_, image_map_, dwStreamObjNum)) {
+    return found;
   }
 
   auto pImage = pdfium::MakeRetain<CPDF_Image>(GetDocument(), dwStreamObjNum);
-  image_map_[dwStreamObjNum] = pImage;
-  return pImage;
+  // A stop can cut the read of an indirect /Width or /Height.
+  if (fxcrt::WorkMeter::Stopped()) {
+    return pImage;
+  }
+  return fxcrt::KeepFirst(lock_, image_map_, dwStreamObjNum, pImage);
 }
 
 void CPDF_DocPageData::MaybePurgeImage(uint32_t dwStreamObjNum) {
   DCHECK(dwStreamObjNum);
+  RetainPtr<CPDF_Image> purged;
+  std::lock_guard<std::mutex> lock(lock_);
   auto it = image_map_.find(dwStreamObjNum);
   if (it != image_map_.end() && it->second->HasOneRef()) {
+    purged = std::move(it->second);
     image_map_.erase(it);
   }
 }
@@ -447,13 +508,19 @@ RetainPtr<CPDF_IccProfile> CPDF_DocPageData::GetIccProfile(
     RetainPtr<const CPDF_Stream> pProfileStream) {
   CHECK(pProfileStream);
 
-  auto it = icc_profile_map_.find(pProfileStream);
-  if (it != icc_profile_map_.end()) {
-    return it->second;
+  if (auto found = fxcrt::FindLocked(lock_, icc_profile_map_, pProfileStream)) {
+    return found;
   }
 
   auto pAccessor = pdfium::MakeRetain<CPDF_StreamAcc>(pProfileStream);
-  pAccessor->LoadAllDataFiltered();
+  {
+    // The document keeps the profile, so its own meter counts it.
+    fxcrt::WorkMeter::Scope work(GetDocument()->work());
+    pAccessor->LoadAllDataFiltered();
+  }
+  if (fxcrt::WorkMeter::Cancelled()) {
+    return nullptr;
+  }
 
   // This should not fail, as the caller should have checked this already.
   const int expected_components = pProfileStream->GetDict()->GetIntegerFor("N");
@@ -464,26 +531,31 @@ RetainPtr<CPDF_IccProfile> CPDF_DocPageData::GetIccProfile(
   // consideration, in addition to the digest value.
   const HashIccProfileKey hash_profile_key(pAccessor->ComputeDigest(),
                                            expected_components);
-  auto hash_it = hash_icc_profile_map_.find(hash_profile_key);
-  if (hash_it != hash_icc_profile_map_.end()) {
-    auto it_copied_stream = icc_profile_map_.find(hash_it->second);
-    if (it_copied_stream != icc_profile_map_.end()) {
-      return it_copied_stream->second;
+  {
+    std::lock_guard<std::mutex> lock(lock_);
+    auto hash_it = hash_icc_profile_map_.find(hash_profile_key);
+    if (hash_it != hash_icc_profile_map_.end()) {
+      auto it_copied_stream = icc_profile_map_.find(hash_it->second);
+      if (it_copied_stream != icc_profile_map_.end()) {
+        return it_copied_stream->second;
+      }
     }
   }
   auto pProfile =
       pdfium::MakeRetain<CPDF_IccProfile>(pAccessor, expected_components);
-  icc_profile_map_[pProfileStream] = pProfile;
-  hash_icc_profile_map_[hash_profile_key] = std::move(pProfileStream);
-  return pProfile;
+  std::lock_guard<std::mutex> lock(lock_);
+  auto [it, inserted] = icc_profile_map_.try_emplace(pProfileStream, pProfile);
+  if (inserted) {
+    hash_icc_profile_map_[hash_profile_key] = std::move(pProfileStream);
+  }
+  return it->second;
 }
 
 RetainPtr<CPDF_StreamAcc> CPDF_DocPageData::GetFontFileStreamAcc(
     RetainPtr<const CPDF_Stream> font_stream) {
   DCHECK(font_stream);
-  auto it = font_file_map_.find(font_stream);
-  if (it != font_file_map_.end()) {
-    return it->second;
+  if (auto found = fxcrt::FindLocked(lock_, font_file_map_, font_stream)) {
+    return found;
   }
 
   RetainPtr<const CPDF_Dictionary> font_dict = font_stream->GetDict();
@@ -499,9 +571,16 @@ RetainPtr<CPDF_StreamAcc> CPDF_DocPageData::GetFontFileStreamAcc(
   }
 
   auto font_acc = pdfium::MakeRetain<CPDF_StreamAcc>(font_stream);
-  font_acc->LoadAllDataFilteredWithEstimatedSize(org_size);
-  font_file_map_[std::move(font_stream)] = font_acc;
-  return font_acc;
+  {
+    // The document keeps the program, so its own meter counts it.
+    fxcrt::WorkMeter::Scope work(GetDocument()->work());
+    font_acc->LoadAllDataFilteredWithEstimatedSize(org_size);
+  }
+  if (fxcrt::WorkMeter::Cancelled()) {
+    return nullptr;
+  }
+  return fxcrt::KeepFirst(lock_, font_file_map_, std::move(font_stream),
+                          font_acc);
 }
 
 void CPDF_DocPageData::MaybePurgeFontFileStreamAcc(
@@ -516,6 +595,7 @@ void CPDF_DocPageData::MaybePurgeFontFileStreamAcc(
   }
 
   stream_acc.Reset();  // Drop moved caller's reference.
+  std::lock_guard<std::mutex> lock(lock_);
   auto it = font_file_map_.find(font_stream);
   if (it != font_file_map_.end() && it->second->HasOneRef()) {
     font_file_map_.erase(it);

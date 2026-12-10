@@ -15,6 +15,7 @@
 #include "core/fpdfapi/render/cpdf_progressiverenderer.h"
 #include "core/fpdfapi/render/cpdf_renderoptions.h"
 #include "core/fpdfdoc/cpdf_annotlist.h"
+#include "core/fxcrt/work_meter.h"
 #include "core/fxge/cfx_renderdevice.h"
 #include "fpdfsdk/cpdfsdk_helpers.h"
 #include "fpdfsdk/cpdfsdk_pauseadapter.h"
@@ -29,6 +30,8 @@ void RenderPageImpl(CPDF_PageRenderContext* context,
                     const FPDF_COLORSCHEME* color_scheme,
                     bool need_to_restore,
                     CPDFSDK_PauseAdapter* pause) {
+  fxcrt::WorkMeter::Scope work(context->work_ ? context->work_.get()
+                                               : pPage->StartRenderWork());
   if (!context->options_) {
     context->options_ = std::make_unique<CPDF_RenderOptions>();
   }
@@ -67,10 +70,20 @@ void RenderPageImpl(CPDF_PageRenderContext* context,
 
   context->context_->AppendLayer(pPage, matrix);
 
-  if (flags & FPDF_ANNOT) {
+  // A render with a work draws the annotations that FPDFPage_PrepareAnnots()
+  // kept, and writes nothing to the document.
+  CPDF_AnnotList* pList = nullptr;
+  if ((flags & FPDF_ANNOT) && context->work_) {
+    auto* shared =
+        static_cast<CPDF_PageRenderContext*>(pPage->GetSharedRenderContext());
+    pList = shared ? static_cast<CPDF_AnnotList*>(shared->annots_.get())
+                   : nullptr;
+  } else if (flags & FPDF_ANNOT) {
     auto pOwnedList = std::make_unique<CPDF_AnnotList>(pPage);
-    CPDF_AnnotList* pList = pOwnedList.get();
+    pList = pOwnedList.get();
     context->annots_ = std::move(pOwnedList);
+  }
+  if (pList) {
     bool is_printing = (flags & FPDF_PRINTING);
 #if BUILDFLAG(IS_WIN)
     is_printing |= context->device_->GetDeviceType() == DeviceType::kPrinter;
@@ -79,7 +92,7 @@ void RenderPageImpl(CPDF_PageRenderContext* context,
     // TODO(https://crbug.com/42271964) - maybe pass true here.
     const bool bShowWidget = false;
     pList->DisplayAnnots(context->context_.get(), is_printing, matrix,
-                         bShowWidget);
+                         bShowWidget, /*generate_ap=*/!context->work_);
   }
 
   context->renderer_ = std::make_unique<CPDF_ProgressiveRenderer>(

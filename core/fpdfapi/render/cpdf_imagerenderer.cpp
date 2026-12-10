@@ -88,7 +88,7 @@ bool CPDF_ImageRenderer::StartRenderDIBBase() {
     return false;
   }
 
-  CPDF_GeneralState& state = image_object_->mutable_general_state();
+  const CPDF_GeneralState& state = image_object_->general_state();
   alpha_ = state.GetFillAlpha();
   dibbase_ = loader_->GetBitmap();
   if (GetRenderOptions().ColorModeIs(CPDF_RenderOptions::kAlpha) &&
@@ -97,12 +97,11 @@ bool CPDF_ImageRenderer::StartRenderDIBBase() {
   }
   RetainPtr<const CPDF_Object> pTR = state.GetTR();
   if (pTR) {
-    if (!state.GetTransferFunc()) {
-      state.SetTransferFunc(render_status_->GetTransferFunc(std::move(pTR)));
-    }
-
-    if (state.GetTransferFunc() && !state.GetTransferFunc()->GetIdentity()) {
-      dibbase_ = loader_->TranslateImage(state.GetTransferFunc());
+    // Each render asks the document, and writes nothing to the object.
+    RetainPtr<CPDF_TransferFunc> func =
+        render_status_->GetTransferFunc(std::move(pTR));
+    if (func && !func->GetIdentity()) {
+      dibbase_ = loader_->TranslateImage(std::move(func));
     }
   }
   fill_argb_ = 0;

@@ -9,6 +9,7 @@
 
 #include <array>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <vector>
 
@@ -164,6 +165,13 @@ class CFX_Face final : public Retainable, public Observable {
   SkTypeface* GetOrCreateSkTypeface();
 #endif
 
+  // FreeType lets one thread at a time use a face. Each call that uses the
+  // state of the face holds this lock, also a read of its flags, which the
+  // design of a multiple master face writes. A caller holds it too across a
+  // sequence that depends on that state: the choice of a charmap and its
+  // lookups, or a glyph load and the reads of the glyph.
+  std::recursive_mutex& lock() { return lock_; }
+
  private:
   CFX_Face(RetainPtr<Retainable> cache_entry,
            RetainPtr<CFX_ReadOnlySpanStream> font_stream,
@@ -230,6 +238,7 @@ class CFX_Face final : public Retainable, public Observable {
   std::optional<size_t> selected_charmap_index_;
 #endif  // defined(PDF_ENABLE_FONTATIONS)
   fxge::FontEncoding selected_encoding_ = fxge::FontEncoding::kNone;
+  mutable std::recursive_mutex lock_;
 };
 
 #endif  // CORE_FXGE_CFX_FACE_H_

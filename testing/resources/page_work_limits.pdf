@@ -1,0 +1,1589 @@
+%PDF-1.7
+% ò¤ô
+1 0 obj <<
+  /Type /Catalog
+  /Pages 2 0 R
+>>
+endobj
+2 0 obj <<
+  /Type /Pages
+  /Count 15
+  /Kids [3 0 R 5 0 R 8 0 R 10 0 R 12 0 R 14 0 R 17 0 R 20 0 R 23 0 R 25 0 R 28 0 R 30 0 R 32 0 R 34 0 R 36 0 R]
+>>
+endobj
+% draws within each limit
+3 0 obj <<
+  /Type /Page
+  /Parent 2 0 R
+  /MediaBox [0 0 200 200]
+  /Contents 4 0 R
+  /Resources <<  >>
+>>
+endobj
+4 0 obj <<
+  /Length 27
+>>
+stream
+0 0 1 rg 20 20 160 160 re f
+endstream
+endobj
+% a form of 10 squares drawn 20 times: 220 objects
+5 0 obj <<
+  /Type /Page
+  /Parent 2 0 R
+  /MediaBox [0 0 200 200]
+  /Contents 6 0 R
+  /Resources << /XObject << /F 7 0 R >> >>
+>>
+endobj
+6 0 obj <<
+  /Length 119
+>>
+stream
+/F Do /F Do /F Do /F Do /F Do /F Do /F Do /F Do /F Do /F Do /F Do /F Do /F Do /F Do /F Do /F Do /F Do /F Do /F Do /F Do
+endstream
+endobj
+7 0 obj <<
+  /Type /XObject /Subtype /Form /BBox [0 0 200 200]
+  /Length 173
+>>
+stream
+0 0 10 10 re f
+15 15 10 10 re f
+30 30 10 10 re f
+45 45 10 10 re f
+60 60 10 10 re f
+75 75 10 10 re f
+90 90 10 10 re f
+105 105 10 10 re f
+120 120 10 10 re f
+135 135 10 10 re f
+endstream
+endobj
+% a path of 60 points
+8 0 obj <<
+  /Type /Page
+  /Parent 2 0 R
+  /MediaBox [0 0 200 200]
+  /Contents 9 0 R
+  /Resources <<  >>
+>>
+endobj
+9 0 obj <<
+  /Length 501
+>>
+stream
+20 20 m
+22 70 l
+24 20 l
+26 70 l
+28 20 l
+30 70 l
+32 20 l
+34 70 l
+36 20 l
+38 70 l
+40 20 l
+42 70 l
+44 20 l
+46 70 l
+48 20 l
+50 70 l
+52 20 l
+54 70 l
+56 20 l
+58 70 l
+60 20 l
+62 70 l
+64 20 l
+66 70 l
+68 20 l
+70 70 l
+72 20 l
+74 70 l
+76 20 l
+78 70 l
+80 20 l
+82 70 l
+84 20 l
+86 70 l
+88 20 l
+90 70 l
+92 20 l
+94 70 l
+96 20 l
+98 70 l
+100 20 l
+102 70 l
+104 20 l
+106 70 l
+108 20 l
+110 70 l
+112 20 l
+114 70 l
+116 20 l
+118 70 l
+120 20 l
+122 70 l
+124 20 l
+126 70 l
+128 20 l
+130 70 l
+132 20 l
+134 70 l
+136 20 l
+138 70 l
+S
+endstream
+endobj
+% content of 40 bytes
+10 0 obj <<
+  /Type /Page
+  /Parent 2 0 R
+  /MediaBox [0 0 200 200]
+  /Contents 11 0 R
+  /Resources <<  >>
+>>
+endobj
+11 0 obj <<
+  /Length 44
+>>
+stream
+0 0 1 rg 20 20 160 160 re f 0 g 1 1 1 1 re f
+endstream
+endobj
+% 30 clips that each copy the clips before them
+12 0 obj <<
+  /Type /Page
+  /Parent 2 0 R
+  /MediaBox [0 0 200 200]
+  /Contents 13 0 R
+  /Resources <<  >>
+>>
+endobj
+13 0 obj <<
+  /Length 1269
+>>
+stream
+0 0 m 100 0 l 0 100 l h W n 0 0 1 1 re f
+1 0 m 101 0 l 1 100 l h W n 0 0 1 1 re f
+2 0 m 102 0 l 2 100 l h W n 0 0 1 1 re f
+3 0 m 103 0 l 3 100 l h W n 0 0 1 1 re f
+4 0 m 104 0 l 4 100 l h W n 0 0 1 1 re f
+5 0 m 105 0 l 5 100 l h W n 0 0 1 1 re f
+6 0 m 106 0 l 6 100 l h W n 0 0 1 1 re f
+7 0 m 107 0 l 7 100 l h W n 0 0 1 1 re f
+8 0 m 108 0 l 8 100 l h W n 0 0 1 1 re f
+9 0 m 109 0 l 9 100 l h W n 0 0 1 1 re f
+10 0 m 110 0 l 10 100 l h W n 0 0 1 1 re f
+11 0 m 111 0 l 11 100 l h W n 0 0 1 1 re f
+12 0 m 112 0 l 12 100 l h W n 0 0 1 1 re f
+13 0 m 113 0 l 13 100 l h W n 0 0 1 1 re f
+14 0 m 114 0 l 14 100 l h W n 0 0 1 1 re f
+15 0 m 115 0 l 15 100 l h W n 0 0 1 1 re f
+16 0 m 116 0 l 16 100 l h W n 0 0 1 1 re f
+17 0 m 117 0 l 17 100 l h W n 0 0 1 1 re f
+18 0 m 118 0 l 18 100 l h W n 0 0 1 1 re f
+19 0 m 119 0 l 19 100 l h W n 0 0 1 1 re f
+20 0 m 120 0 l 20 100 l h W n 0 0 1 1 re f
+21 0 m 121 0 l 21 100 l h W n 0 0 1 1 re f
+22 0 m 122 0 l 22 100 l h W n 0 0 1 1 re f
+23 0 m 123 0 l 23 100 l h W n 0 0 1 1 re f
+24 0 m 124 0 l 24 100 l h W n 0 0 1 1 re f
+25 0 m 125 0 l 25 100 l h W n 0 0 1 1 re f
+26 0 m 126 0 l 26 100 l h W n 0 0 1 1 re f
+27 0 m 127 0 l 27 100 l h W n 0 0 1 1 re f
+28 0 m 128 0 l 28 100 l h W n 0 0 1 1 re f
+29 0 m 129 0 l 29 100 l h W n 0 0 1 1 re f
+endstream
+endobj
+% an image of 8 by 8 grey pixels: 64 bytes
+14 0 obj <<
+  /Type /Page
+  /Parent 2 0 R
+  /MediaBox [0 0 200 200]
+  /Contents 15 0 R
+  /Resources << /XObject << /I 16 0 R >> >>
+>>
+endobj
+15 0 obj <<
+  /Length 30
+>>
+stream
+q 160 0 0 160 20 20 cm /I Do Q
+endstream
+endobj
+16 0 obj <<
+  /Type /XObject /Subtype /Image /Width 8 /Height 8 /BitsPerComponent 8 /ColorSpace /DeviceGray /Filter /ASCIIHexDecode
+  /Length 129
+>>
+stream
+80808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080>
+endstream
+endobj
+% a tiling pattern of cells 1 point wide at steps of 0.5 points
+17 0 obj <<
+  /Type /Page
+  /Parent 2 0 R
+  /MediaBox [0 0 200 200]
+  /Contents 18 0 R
+  /Resources << /Pattern << /P 19 0 R >> >>
+>>
+endobj
+18 0 obj <<
+  /Length 35
+>>
+stream
+/Pattern cs /P scn 0 0 200 200 re f
+endstream
+endobj
+19 0 obj <<
+  /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 1 1] /XStep 0.5 /YStep 0.5 /Resources << >>
+  /Length 12
+>>
+stream
+0 0 1 1 re f
+endstream
+endobj
+% a tiling pattern whose dash phase stays below 0 in single precision
+20 0 obj <<
+  /Type /Page
+  /Parent 2 0 R
+  /MediaBox [0 0 200 200]
+  /Contents 21 0 R
+  /Resources << /Pattern << /P 22 0 R >> >>
+>>
+endobj
+21 0 obj <<
+  /Length 35
+>>
+stream
+/Pattern cs /P scn 0 0 200 200 re f
+endstream
+endobj
+22 0 obj <<
+  /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 200 200] /XStep 200 /YStep 200 /Resources << >>
+  /Length 42
+>>
+stream
+[2 1] -123456789012.0 d 20 20 m 180 20 l S
+endstream
+endobj
+% a dash phase that leaves a rest the dashes never use up
+23 0 obj <<
+  /Type /Page
+  /Parent 2 0 R
+  /MediaBox [0 0 200 200]
+  /Contents 24 0 R
+  /Resources <<  >>
+>>
+endobj
+24 0 obj <<
+  /Length 49
+>>
+stream
+[0.2 0.1] 1500000000000000.0 d 20 20 m 180 20 l S
+endstream
+endobj
+% a squiggly markup with no appearance, whose quad is 1e30 wide
+25 0 obj <<
+  /Type /Page
+  /Parent 2 0 R
+  /MediaBox [0 0 200 200]
+  /Contents 26 0 R
+  /Resources <<  >>
+  /Annots [27 0 R]
+>>
+endobj
+26 0 obj <<
+  /Length 27
+>>
+stream
+0 0 1 rg 20 20 160 160 re f
+endstream
+endobj
+27 0 obj <<
+  /Type /Annot
+  /Subtype /Squiggly
+  /Rect [0 0 200 200]
+  /QuadPoints [0 10 1000000000000000000000000000000.0 10 0 0 1000000000000000000000000000000.0 0]
+>>
+endobj
+% a dashed stroke whose scale overflows to infinity, so its phase is not a number
+28 0 obj <<
+  /Type /Page
+  /Parent 2 0 R
+  /MediaBox [0 0 200 200]
+  /Contents 29 0 R
+  /Resources <<  >>
+>>
+endobj
+29 0 obj <<
+  /Length 135
+>>
+stream
+[2 1] 0 d 340282346638528859811704183484516925440.0 0 0 340282346638528859811704183484516925440.0 0 0 cm 10 0 0 10 0 0 cm 0 0 m 1 1 l S
+endstream
+endobj
+% 1100 saved graphics states
+30 0 obj <<
+  /Type /Page
+  /Parent 2 0 R
+  /MediaBox [0 0 200 200]
+  /Contents 31 0 R
+  /Resources <<  >>
+>>
+endobj
+31 0 obj <<
+  /Length 2200
+>>
+stream
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+q
+
+endstream
+endobj
+% 50 nested marks
+32 0 obj <<
+  /Type /Page
+  /Parent 2 0 R
+  /MediaBox [0 0 200 200]
+  /Contents 33 0 R
+  /Resources <<  >>
+>>
+endobj
+33 0 obj <<
+  /Length 600
+>>
+stream
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+/P <<>> BDC
+
+endstream
+endobj
+% a dash array of 1100 entries
+34 0 obj <<
+  /Type /Page
+  /Parent 2 0 R
+  /MediaBox [0 0 200 200]
+  /Contents 35 0 R
+  /Resources <<  >>
+>>
+endobj
+35 0 obj <<
+  /Length 2225
+>>
+stream
+[ 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 ] 0 d 0 0 m 100 100 l S
+endstream
+endobj
+% dashes far shorter than a segment, and dashes past the 32 that AGG keeps
+36 0 obj <<
+  /Type /Page
+  /Parent 2 0 R
+  /MediaBox [0 0 200 200]
+  /Contents 37 0 R
+  /Resources <<  >>
+>>
+endobj
+37 0 obj <<
+  /Length 528
+>>
+stream
+[0.0038 0.0038 0.0038 0.0038 0.0038 0.0038 0.0038 0.0038 0.0038 0.0038 0.0038 0.0038 0.0038 0.0038 0.0038 0.0038 0.0038 0.0038 0.0038 0.0038 0.0038 0.0038 0.0038 0.0038 0.0038 0.0038 0.0038 0.0038 0.0038 0.0038 0.0038 0.0038] 0 d -23200 -23200 m 23200 23200 l S
+[0.0001 0.0001 0.0001 0.0001 0.0001 0.0001 0.0001 0.0001 0.0001 0.0001 0.0001 0.0001 0.0001 0.0001 0.0001 0.0001 0.0001 0.0001 0.0001 0.0001 0.0001 0.0001 0.0001 0.0001 0.0001 0.0001 0.0001 0.0001 0.0001 0.0001 0.0001 0.0001 1000] 0 d -30000 30000 m 30000 -30000 l S
+endstream
+endobj
+xref
+0 38
+0000000000 65535 f 
+0000000015 00000 n 
+0000000068 00000 n 
+0000000254 00000 n 
+0000000369 00000 n 
+0000000499 00000 n 
+0000000637 00000 n 
+0000000809 00000 n 
+0000001109 00000 n 
+0000001224 00000 n 
+0000001800 00000 n 
+0000001917 00000 n 
+0000002062 00000 n 
+0000002179 00000 n 
+0000003546 00000 n 
+0000003687 00000 n 
+0000003770 00000 n 
+0000004137 00000 n 
+0000004278 00000 n 
+0000004366 00000 n 
+0000004600 00000 n 
+0000004741 00000 n 
+0000004829 00000 n 
+0000005085 00000 n 
+0000005202 00000 n 
+0000005368 00000 n 
+0000005504 00000 n 
+0000005584 00000 n 
+0000005844 00000 n 
+0000005961 00000 n 
+0000006179 00000 n 
+0000006296 00000 n 
+0000008569 00000 n 
+0000008686 00000 n 
+0000009371 00000 n 
+0000009488 00000 n 
+0000011843 00000 n 
+0000011960 00000 n 
+trailer <<
+  /Root 1 0 R
+  /Size 38
+>>
+startxref
+12542
+%%EOF

@@ -34,6 +34,7 @@ class CPDF_Type3Font final : public CPDF_SimpleFont {
   FX_RECT GetCharBBox(uint32_t charcode) override;
 
   void SetPageResources(CPDF_Dictionary* pResources) {
+    std::scoped_lock lock(lock_);
     page_resources_.Reset(pResources);
   }
   CPDF_Type3Char* LoadChar(uint32_t charcode);
@@ -50,11 +51,14 @@ class CPDF_Type3Font final : public CPDF_SimpleFont {
   bool Load() override;
 
   // The depth char loading is in, to avoid recurive calling LoadChar().
-  int char_loading_depth_ = 0;
+  // The depth of nested char loads on this thread, for all Type 3 fonts.
+  static inline thread_local int char_loading_depth_ = 0;
   CFX_Matrix font_matrix_;
   UnownedPtr<FormFactoryIface> const form_factory_;
   RetainPtr<CPDF_Dictionary> char_procs_;
+  // Covered by `lock_`, as `metrics_checked_` is.
   RetainPtr<CPDF_Dictionary> page_resources_;
+  bool metrics_checked_ = false;
   RetainPtr<CPDF_Dictionary> font_resources_;
   std::map<uint32_t, std::unique_ptr<CPDF_Type3Char>> cache_map_;
   std::array<int, 256> char_width_l_ = {};

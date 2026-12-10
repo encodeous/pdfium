@@ -23,6 +23,7 @@
 #include "core/fxcrt/numerics/safe_conversions.h"
 #include "core/fxcrt/pauseindicator_iface.h"
 #include "core/fxcrt/span_util.h"
+#include "core/fxcrt/work_meter.h"
 #include "core/fxcrt/zip.h"
 #include "core/fxge/calculate_pitch.h"
 #include "core/fxge/dib/cfx_dibbase.h"
@@ -296,6 +297,12 @@ bool CStretchEngine::Continue(PauseIndicatorIface* pPause) {
     if (ContinueStretchHorz(pPause)) {
       return true;
     }
+    // A cancel skips the vertical pass, and the rows of the destination stay
+    // as they were.
+    if (fxcrt::WorkMeter::Cancelled()) {
+      state_ = State::kInitial;
+      return false;
+    }
 
     state_ = State::kVertical;
     StretchVert();
@@ -550,6 +557,10 @@ bool CStretchEngine::ContinueStretchHorz(PauseIndicatorIface* pPause) {
     if (rows_to_go == 0) {
       if (pPause && pPause->NeedToPauseNow()) {
         return true;
+      }
+      // A cancel ends the horizontal pass, and Continue() ends the stretch.
+      if (fxcrt::WorkMeter::Cancelled()) {
+        return false;
       }
 
       rows_to_go = kStrechPauseRows;

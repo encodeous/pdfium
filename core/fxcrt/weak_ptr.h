@@ -9,6 +9,7 @@
 
 #include <stdint.h>
 
+#include <atomic>
 #include <memory>
 #include <utility>
 
@@ -65,20 +66,22 @@ class WeakPtr {
     }
     T* Get() const { return obj_.get(); }
     T* Retain() {
-      ++count_;
+      count_.fetch_add(1, std::memory_order_relaxed);
       return obj_.get();
     }
     void Release() {
-      if (--count_ == 0) {
+      if (count_.fetch_sub(1, std::memory_order_acq_rel) == 1) {
         delete this;
       }
     }
-    bool HasOneRef() const { return count_ == 1; }
+    bool HasOneRef() const {
+      return count_.load(std::memory_order_acquire) == 1;
+    }
 
    private:
     ~Handle() = default;
 
-    intptr_t count_ = 0;
+    std::atomic<intptr_t> count_ = 0;
     std::unique_ptr<T, D> obj_;
   };
 

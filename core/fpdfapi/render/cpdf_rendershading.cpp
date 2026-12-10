@@ -30,10 +30,12 @@
 #include "core/fxcrt/fx_safe_types.h"
 #include "core/fxcrt/fx_system.h"
 #include "core/fxcrt/numerics/clamped_math.h"
+#include "core/fxcrt/numerics/safe_conversions.h"
 #include "core/fxcrt/span.h"
 #include "core/fxcrt/span_util.h"
 #include "core/fxcrt/stl_util.h"
 #include "core/fxcrt/unowned_ptr.h"
+#include "core/fxcrt/work_meter.h"
 #include "core/fxge/cfx_fillrenderoptions.h"
 #include "core/fxge/cfx_path.h"
 #include "core/fxge/cfx_renderdevice.h"
@@ -274,6 +276,18 @@ void DrawRadialShading(const RetainPtr<CFX_DIBitmap>& pBitmap,
   }
 }
 
+// Counts the pixels of the box of `points` in `bitmap` as the work of a
+// shading. Returns false past the work limits.
+bool CountShadingPixels(const CFX_DIBitmap& bitmap,
+                        pdfium::span<const CFX_PointF> points) {
+  CFX_FloatRect box = CFX_FloatRect::GetBBox(points);
+  box.Intersect(CFX_FloatRect(0, 0, bitmap.GetWidth(), bitmap.GetHeight()));
+  return fxcrt::WorkMeter::Count(
+      fxcrt::WorkMeter::kPatternPixels,
+      pdfium::saturated_cast<uint64_t>(double{box.Width()} * box.Height()) +
+          1);
+}
+
 void DrawFuncShading(const RetainPtr<CFX_DIBitmap>& pBitmap,
                      const CFX_Matrix& mtObject2Bitmap,
                      const CPDF_Dictionary* dict,
@@ -303,11 +317,21 @@ void DrawFuncShading(const RetainPtr<CFX_DIBitmap>& pBitmap,
       mtObject2Bitmap.GetInverse() * mtDomain2Target.GetInverse();
   int width = pBitmap->GetWidth();
   int height = pBitmap->GetHeight();
+  // Each pixel runs each function.
+  if (!fxcrt::WorkMeter::Count(fxcrt::WorkMeter::kPatternPixels,
+                               uint64_t{static_cast<uint32_t>(width)} *
+                                   static_cast<uint32_t>(height) *
+                                   std::max<size_t>(funcs.size(), 1))) {
+    return;
+  }
 
   CHECK_GE(total_results, CountOutputsFromFunctions(funcs));
   CHECK_GE(total_results, pCS->ComponentCount());
   std::vector<float> result_array(total_results);
   for (int row = 0; row < height; ++row) {
+    if (fxcrt::WorkMeter::Cancelled()) {
+      return;
+    }
     auto dib_buf = pBitmap->GetWritableScanlineAs<uint32_t>(row);
     for (int column = 0; column < width; column++) {
       CFX_PointF pos = matrix.Transform(
@@ -364,7 +388,9 @@ void DrawGouraud(const RetainPtr<CFX_DIBitmap>& pBitmap,
     min_y = std::min(min_y, triangle[i].position.y);
     max_y = std::max(max_y, triangle[i].position.y);
   }
-  if (min_y == max_y) {
+  const std::array<CFX_PointF, 3> corners = {
+      triangle[0].position, triangle[1].position, triangle[2].position};
+  if (min_y == max_y || !CountShadingPixels(*pBitmap, corners)) {
     return;
   }
 
@@ -481,7 +507,8 @@ void DrawFreeGouraudShading(
   float c0_max = stream.component_max(0);
 
   std::array<CPDF_MeshVertex, 3> triangle;
-  while (!stream.IsEOF()) {
+  // A triangle that a stop cuts ends the mesh.
+  while (!stream.IsEOF() && !fxcrt::WorkMeter::Stopped()) {
     CPDF_MeshVertex vertex;
     uint32_t flag;
     if (!stream.ReadVertex(mtObject2Bitmap, &vertex, &flag)) {
@@ -558,7 +585,7 @@ void DrawLatticeGouraudShading(
   }
 
   int last_index = 0;
-  while (true) {
+  while (!fxcrt::WorkMeter::Stopped()) {
     vertices[1 - last_index] = stream.ReadVertexRow(mtObject2Bitmap, row_verts);
     if (vertices[1 - last_index].empty()) {
       return;
@@ -919,6 +946,11 @@ void DrawCoonPatchMeshes(
         break;
       }
       coords[i] = mtObject2Bitmap.Transform(stream.ReadCoords());
+    }
+    if (!CountShadingPixels(*pBitmap,
+                            pdfium::span(coords).first(
+                                static_cast<size_t>(point_count)))) {
+      return;
     }
 
     for (i = iStartColor; i < 4; i++) {

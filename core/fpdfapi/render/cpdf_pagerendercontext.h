@@ -10,6 +10,7 @@
 #include <memory>
 
 #include "core/fpdfapi/page/cpdf_page.h"
+#include "core/fxcrt/unowned_ptr.h"
 
 class CFX_RenderDevice;
 class CPDF_ProgressiveRenderer;
@@ -34,6 +35,8 @@ class CPDF_PageRenderContext final : public CPDF_Page::RenderContextIface {
   std::unique_ptr<CFX_RenderDevice> device_;
   std::unique_ptr<CPDF_RenderContext> context_;
   std::unique_ptr<CPDF_ProgressiveRenderer> renderer_;
+  // The meter of the render, or null for the meter of the page.
+  UnownedPtr<fxcrt::WorkMeter> work_;
   bool return_premultiplied_ = false;
 };
 

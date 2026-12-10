@@ -18,6 +18,7 @@
 #include "core/fpdfapi/parser/fpdf_parser_utility.h"
 #include "core/fxcrt/bytestring.h"
 #include "core/fxge/cfx_graphstatedata.h"
+#include "core/fxcrt/work_meter.h"
 
 CPDF_AllStates::CPDF_AllStates() = default;
 
@@ -32,6 +33,10 @@ void CPDF_AllStates::SetDefaultStates() {
 }
 
 void CPDF_AllStates::SetLineDash(const CPDF_Array* pArray, float phase) {
+  // Past the work limits, the dashes do not change.
+  if (!fxcrt::WorkMeter::Count(fxcrt::WorkMeter::kPoints, pArray->size())) {
+    return;
+  }
   std::vector<float> dashes = ReadArrayElementsToVector(pArray, pArray->size());
   mutable_graph_state().SetLineDash(std::move(dashes), phase);
 }

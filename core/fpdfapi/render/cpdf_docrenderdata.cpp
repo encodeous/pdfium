@@ -22,6 +22,8 @@
 #include "core/fpdfapi/render/cpdf_type3cache.h"
 #include "core/fxcrt/compiler_specific.h"
 #include "core/fxcrt/fixed_size_data_vector.h"
+#include "core/fxcrt/locked_map.h"
+#include "core/fxcrt/work_meter.h"
 
 #if BUILDFLAG(IS_WIN)
 #include "core/fxge/win32/cfx_psfonttracker.h"
@@ -42,12 +44,22 @@ CPDF_DocRenderData::CPDF_DocRenderData() = default;
 
 CPDF_DocRenderData::~CPDF_DocRenderData() = default;
 
+// static
+std::mutex& CPDF_DocRenderData::MapLock() {
+  static std::mutex* lock = new std::mutex;
+  return *lock;
+}
+
 RetainPtr<CPDF_Type3Cache> CPDF_DocRenderData::GetCachedType3(
     CPDF_Type3Font* font) {
   CHECK(font);
+  std::lock_guard<std::mutex> lock(MapLock());
   auto it = type3_face_map_.find(font);
-  if (it != type3_face_map_.end() && it->second) {
-    return pdfium::WrapRetain(it->second.Get());
+  if (it != type3_face_map_.end()) {
+    // A cache that is dying has no references left, and is not taken.
+    if (auto cache = RetainPtr<CPDF_Type3Cache>::TryRetain(it->second.Get())) {
+      return cache;
+    }
   }
 
   auto cache = pdfium::MakeRetain<CPDF_Type3Cache>(font);
@@ -58,14 +70,15 @@ RetainPtr<CPDF_Type3Cache> CPDF_DocRenderData::GetCachedType3(
 RetainPtr<CPDF_TransferFunc> CPDF_DocRenderData::GetTransferFunc(
     RetainPtr<const CPDF_Object> obj) {
   CHECK(obj);
-  auto it = transfer_func_map_.find(obj);
-  if (it != transfer_func_map_.end() && it->second) {
-    return pdfium::WrapRetain(it->second.Get());
+  if (auto found = fxcrt::FindLocked(MapLock(), transfer_func_map_, obj)) {
+    return found;
   }
 
   auto func = CreateTransferFunc(obj);
-  transfer_func_map_[obj].Reset(func.Get());
-  return func;
+  if (!func || fxcrt::WorkMeter::Stopped()) {
+    return nullptr;
+  }
+  return fxcrt::KeepFirst(MapLock(), transfer_func_map_, std::move(obj), func);
 }
 
 #if BUILDFLAG(IS_WIN)
