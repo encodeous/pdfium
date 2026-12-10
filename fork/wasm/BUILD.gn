@@ -1,0 +1,23 @@
+# The toolchain of the wasm32 build (fork/build-linux.py). gn configures the
+# build as for Linux x64, and fork/wasm/clang.py turns each command into one of
+# the clang of wasi-sdk for wasm32-wasip1. The links in fork/wasm name each tool
+# of wasi-sdk that the build runs. See fork/README.md, "WebAssembly".
+
+import("//build/toolchain/gcc_toolchain.gni")
+
+gcc_toolchain("wasm32") {
+  cc = rebase_path("clang", root_build_dir)
+  cxx = rebase_path("clang++", root_build_dir)
+  ld = cxx
+  ar = rebase_path("llvm-ar", root_build_dir)
+  readelf = rebase_path("llvm-readelf", root_build_dir)
+  nm = rebase_path("llvm-nm", root_build_dir)
+  toolchain_args = {
+    current_cpu = "x64"
+    current_os = "linux"
+    is_clang = true
+    use_custom_libcxx = false
+    use_custom_libcxx_for_host = false
+    clang_use_chrome_plugins = false
+  }
+}
