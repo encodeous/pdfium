@@ -30,6 +30,7 @@
 #include "core/fxcrt/notreached.h"
 #include "core/fxcrt/stl_util.h"
 #include "core/fxcrt/to_underlying.h"
+#include "core/fxcrt/work_meter.h"
 #include "core/fxge/cfx_renderdevice.h"
 #include "core/fxge/dib/cfx_dibitmap.h"
 #include "fpdfsdk/cpdfsdk_customaccess.h"
@@ -213,8 +214,17 @@ FPDFImageObj_GetBitmap(FPDF_PAGEOBJECT image_object) {
     return nullptr;
   }
 
+  // The call decodes on its own, under a meter of its own. The bitmap that it
+  // gives has 4 bytes for each pixel at most.
+  fxcrt::WorkMeter work;
+  work.Reset(pImg->GetDocument()->page_work_limits());
+  fxcrt::WorkMeter::Scope scope(&work);
   RetainPtr<CFX_DIBBase> pSource = pImg->LoadDIBBase();
-  if (!pSource) {
+  if (!pSource ||
+      !fxcrt::WorkMeter::Count(
+          fxcrt::WorkMeter::kImageBytes,
+          uint64_t{static_cast<uint32_t>(pSource->GetWidth())} *
+              static_cast<uint32_t>(pSource->GetHeight()) * 4)) {
     return nullptr;
   }
 

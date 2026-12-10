@@ -8,9 +8,8 @@
 // initialize the library, load documents, and render pages, amongst other
 // things.
 //
-// NOTE: None of the PDFium APIs are thread-safe. They expect to be called
-// from a single thread. Barring that, embedders are required to ensure (via
-// a mutex or similar) that only a single PDFium call can be made at a time.
+// NOTE: PDFium calls run on one thread at a time, or under the rules of
+// fpdf_threads.h, which let several threads use one document.
 //
 // NOTE: External docs refer to this file as "fpdfview.h", so do not rename
 // despite lack of consistency with other public files.
@@ -197,9 +196,7 @@ typedef int FPDF_ANNOT_APPEARANCEMODE;
 // Dictionary value types.
 typedef int FPDF_OBJECT_TYPE;
 
-#if defined(COMPONENT_BUILD)
-// FPDF_EXPORT should be consistent with |export| in the pdfium_fuzzer
-// template in testing/fuzzers/BUILD.gn.
+// Fork: exported from libpdfium.dylib in every build, not only component builds.
 #if defined(WIN32)
 #if defined(FPDF_IMPLEMENTATION)
 #define FPDF_EXPORT __declspec(dllexport)
@@ -213,9 +210,6 @@ typedef int FPDF_OBJECT_TYPE;
 #define FPDF_EXPORT
 #endif  // defined(FPDF_IMPLEMENTATION)
 #endif  // defined(WIN32)
-#else
-#define FPDF_EXPORT
-#endif  // defined(COMPONENT_BUILD)
 
 #if defined(WIN32) && defined(FPDFSDK_EXPORTS)
 #define FPDF_CALLCONV __stdcall
@@ -720,6 +714,128 @@ FPDF_EXPORT int FPDF_CALLCONV FPDF_GetPageCount(FPDF_DOCUMENT document);
 //          The loaded page can be closed using FPDF_ClosePage.
 FPDF_EXPORT FPDF_PAGE FPDF_CALLCONV FPDF_LoadPage(FPDF_DOCUMENT document,
                                                   int page_index);
+
+// Experimental API.
+// Work limits. PDFium counts the work that it does where it makes each thing,
+// on a meter, and a meter is always current while PDFium runs:
+//
+// - the process default (FPDF_SetDefaultWorkLimits()), for work outside a
+//   page, such as the open of a file, the page tree and the outline;
+// - the meter of a document, for what the document keeps: its parsed objects,
+//   object streams, font programs and colour profiles (FPDF_GetDocumentWork());
+// - the meter of the load of a page, of each render, and of each API call
+//   that parses or draws on its own, such as FPDFText_LoadPage(),
+//   FPDFImageObj_GetBitmap() and FPDFPageObj_GetRenderedFillPattern().
+//
+// The default and a document check each thing alone against its limit, and
+// what they count for a page adds up on the page. A page, a render and a call
+// add their counts up, and past a limit they stop
+// early (FPDFPage_GetWorkLimitExceeded()). Each allocation or loop that grows
+// with the input passes a count, and a stop never leaves a part of a result
+// in a cache that outlives it. With no limit, PDFium counts nothing.
+//
+// The most work of each kind. 0 is no limit.
+typedef struct FPDF_PAGE_WORK_LIMITS_ {
+  // Version number of the interface. Currently must be 1.
+  int version;
+  // The objects that an object holder appends as a parse makes them, again at
+  // each draw of a form, each saved graphics state, and each mark that a
+  // nested mark copies. A render also counts the objects that it draws again
+  // for each cell of a tiling pattern and each character of a Type 3 font.
+  // The parser of the file counts the elements of each array and dictionary.
+  unsigned long long objects;
+  // The points of paths, the character codes of text, the entries of dash
+  // arrays and of the arrays of content, and the points of the appearance of
+  // a squiggly markup.
+  unsigned long long points;
+  // The bytes of the streams that PDFium reads, after their filters. Each
+  // filter stops before it passes the limit. The data of an image does not
+  // count, but a filter that decodes it, other than its own decoder, still
+  // stops before it passes the limit.
+  unsigned long long stream_bytes;
+  // The bytes of each image that PDFium decodes, at the size in its data and
+  // the format of the decode, and of the bitmaps of glyphs. A Type 3 glyph of
+  // an image decodes when its font loads.
+  unsigned long long image_bytes;
+  // The pixels that tiling patterns composite and that shadings draw, times
+  // the work of their functions, and the operators that PostScript functions
+  // run.
+  unsigned long long pattern_pixels;
+  // The paths that the clip states copy.
+  unsigned long long clip_paths;
+} FPDF_PAGE_WORK_LIMITS;
+
+// The limit that a load or a render passed: FPDFPage_GetWorkLimitExceeded().
+#define FPDF_PAGE_WORK_NONE 0
+#define FPDF_PAGE_WORK_OBJECTS 1
+#define FPDF_PAGE_WORK_POINTS 2
+#define FPDF_PAGE_WORK_STREAM_BYTES 3
+#define FPDF_PAGE_WORK_IMAGE_BYTES 4
+#define FPDF_PAGE_WORK_PATTERN_PIXELS 5
+#define FPDF_PAGE_WORK_CLIP_PATHS 6
+// Reserved. No call reports it, because each dash pattern ends.
+#define FPDF_PAGE_WORK_DASHES 7
+
+// Experimental API.
+// Function: FPDF_SetDefaultWorkLimits
+//          Set the limits of the work that PDFium does outside a page.
+// Parameters:
+//          limits      -   The limits, or NULL for none.
+// Return value:
+//          TRUE on success.
+// Comments:
+//          Each thing counts alone, so the default never stops. Set it before
+//          the first document opens.
+FPDF_EXPORT FPDF_BOOL FPDF_CALLCONV
+FPDF_SetDefaultWorkLimits(const FPDF_PAGE_WORK_LIMITS* limits);
+
+// Experimental API.
+// Function: FPDF_SetPageWorkLimits
+//          Set the work limits of each load and each render of a page, and of
+//          each thing that the document keeps.
+// Parameters:
+//          document    -   Handle to the document.
+//          limits      -   The limits, or NULL for none.
+// Return value:
+//          TRUE on success.
+// Comments:
+//          Set the limits before a page of the document loads. Past a limit,
+//          the load or the render stops early, and the page can still be
+//          used and closed. FPDFPage_GetWorkLimitExceeded() tells which limit
+//          it passed.
+FPDF_EXPORT FPDF_BOOL FPDF_CALLCONV
+FPDF_SetPageWorkLimits(FPDF_DOCUMENT document,
+                       const FPDF_PAGE_WORK_LIMITS* limits);
+
+// Experimental API.
+// Function: FPDF_GetDocumentWork
+//          Get what the document keeps, as counts of the kinds of the limits.
+// Parameters:
+//          document    -   Handle to the document.
+//          counts      -   The counts, with |version| set to 1.
+// Return value:
+//          TRUE on success.
+// Comments:
+//          The counts add up while the document lives. An embedder that keeps
+//          a document open for long can close it and open it again past a
+//          total of its own.
+FPDF_EXPORT FPDF_BOOL FPDF_CALLCONV
+FPDF_GetDocumentWork(FPDF_DOCUMENT document, FPDF_PAGE_WORK_LIMITS* counts);
+
+// Experimental API.
+// Function: FPDFPage_GetWorkLimitExceeded
+//          Get the work limit that the load of a page, or else its last
+//          render, passed.
+// Parameters:
+//          page        -   Handle to the page.
+// Return value:
+//          FPDF_PAGE_WORK_NONE, or the FPDF_PAGE_WORK_* value of the limit.
+// Comments:
+//          A render is one call of FPDF_RenderPageBitmap(),
+//          FPDF_RenderPageBitmapWithMatrix() or FPDF_FFLDraw(), or one
+//          FPDF_RenderPageBitmap_Start() with its FPDF_RenderPage_Continue()
+//          calls. Each render counts from 0.
+FPDF_EXPORT int FPDF_CALLCONV FPDFPage_GetWorkLimitExceeded(FPDF_PAGE page);
 
 // Experimental API
 // Function: FPDF_GetPageWidthF

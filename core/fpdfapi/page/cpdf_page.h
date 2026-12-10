@@ -18,6 +18,7 @@
 #include "core/fxcrt/observed_ptr.h"
 #include "core/fxcrt/retain_ptr.h"
 #include "core/fxcrt/unowned_ptr.h"
+#include "core/fxcrt/work_meter.h"
 
 class CPDF_Array;
 class CPDF_Dictionary;
@@ -76,7 +77,8 @@ class CPDF_Page final : public IPDF_Page, public CPDF_PageObjectHolder {
   // CPDF_PageObjectHolder:
   bool IsPage() const override;
 
-  void ParseContent();
+  // Counts on `work`, or on the meter of the load of the page.
+  void ParseContent(fxcrt::WorkMeter* work = nullptr);
   const CFX_SizeF& GetPageSize() const { return page_size_; }
   const CFX_Matrix& GetPageMatrix() const { return page_matrix_; }
   CFX_Matrix GetDisplayMatrix() const;
@@ -96,6 +98,26 @@ class CPDF_Page final : public IPDF_Page, public CPDF_PageObjectHolder {
   void SetRenderContext(std::unique_ptr<RenderContextIface> context);
   void ClearRenderContext();
 
+  // The render data that renders with a work share: the annotations of
+  // FPDFPage_PrepareAnnots().
+  RenderContextIface* GetSharedRenderContext() {
+    return shared_render_context_.get();
+  }
+  void SetSharedRenderContext(std::unique_ptr<RenderContextIface> context) {
+    shared_render_context_ = std::move(context);
+  }
+
+  // The work of the load of the page, and of its last render, against the
+  // limits of the document (FPDF_SetPageWorkLimits()).
+  fxcrt::WorkMeter* load_work() { return &load_work_; }
+  fxcrt::WorkMeter* render_work() { return &render_work_; }
+  // Starts the count of a render from 0.
+  fxcrt::WorkMeter* StartRenderWork();
+  // What the draws with a work in flight on the page counted together.
+  fxcrt::WorkMeter::Tally* draw_tally() { return &draw_tally_; }
+  // 0, or the FPDF_PAGE_WORK_* kind that stopped the load or the last render.
+  int GetWorkLimitExceeded() const;
+
   void SetView(View* pView) { view_.Reset(pView); }
   void ClearView();
   void UpdateDimensions();
@@ -113,9 +135,15 @@ class CPDF_Page final : public IPDF_Page, public CPDF_PageObjectHolder {
   CFX_SizeF page_size_;
   CFX_Matrix page_matrix_;
   UnownedPtr<CPDF_Document> const pdf_document_;
+  // Before the image cache and the render contexts, which write to it as
+  // they end.
+  fxcrt::WorkMeter::Tally draw_tally_ = {};
   std::unique_ptr<CPDF_PageImageCache> page_image_cache_;
   std::unique_ptr<RenderContextIface> render_context_;
+  std::unique_ptr<RenderContextIface> shared_render_context_;
   ObservedPtr<View> view_;
+  fxcrt::WorkMeter load_work_;
+  fxcrt::WorkMeter render_work_;
 };
 
 #endif  // CORE_FPDFAPI_PAGE_CPDF_PAGE_H_

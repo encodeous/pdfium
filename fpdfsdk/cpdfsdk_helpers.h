@@ -20,6 +20,7 @@
 #include "core/fxge/dib/fx_dib.h"
 #include "public/fpdf_doc.h"
 #include "public/fpdf_ext.h"
+#include "public/fpdf_threads.h"
 #include "public/fpdfview.h"
 
 #ifdef PDF_ENABLE_XFA
@@ -79,6 +80,13 @@ inline FPDF_ATTACHMENT FPDFAttachmentFromCPDFObject(CPDF_Object* attachment) {
 }
 inline CPDF_Object* CPDFObjectFromFPDFAttachment(FPDF_ATTACHMENT attachment) {
   return reinterpret_cast<CPDF_Object*>(attachment);
+}
+
+inline FPDF_WORK FPDFWorkFromWorkMeter(fxcrt::WorkMeter* work) {
+  return reinterpret_cast<FPDF_WORK>(work);
+}
+inline fxcrt::WorkMeter* WorkMeterFromFPDFWork(FPDF_WORK work) {
+  return reinterpret_cast<fxcrt::WorkMeter*>(work);
 }
 
 inline FPDF_BITMAP FPDFBitmapFromCFXDIBitmap(CFX_DIBitmap* bitmap) {

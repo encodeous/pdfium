@@ -583,11 +583,21 @@ bool CPDF_DataAvail::CheckArrayPageNode(uint32_t dwPageNo,
     if (!pKid) {
       continue;
     }
-
-    auto pNode = std::make_unique<PageNode>();
-    pNode->page_no_ = pKid->GetRefObjNum();
-    pPageNode->child_nodes_.push_back(std::move(pNode));
+    if (!AddPageNodeKid(pPageNode, pKid->GetRefObjNum())) {
+      return false;
+    }
   }
+  return true;
+}
+
+bool CPDF_DataAvail::AddPageNodeKid(PageNode* parent, uint32_t obj_num) {
+  if (!page_node_obj_nums_.insert(obj_num).second) {
+    internal_status_ = InternalStatus::kError;
+    return false;
+  }
+  auto node = std::make_unique<PageNode>();
+  node->page_no_ = obj_num;
+  parent->child_nodes_.push_back(std::move(node));
   return true;
 }
 
@@ -637,10 +647,9 @@ bool CPDF_DataAvail::CheckUnknownPageNode(uint32_t dwPageNo,
 
   switch (pKids->GetType()) {
     case CPDF_Object::kReference: {
-      const CPDF_Reference* pKid = pKids->AsReference();
-      auto pNode = std::make_unique<PageNode>();
-      pNode->page_no_ = pKid->GetRefObjNum();
-      pPageNode->child_nodes_.push_back(std::move(pNode));
+      if (!AddPageNodeKid(pPageNode, pKids->AsReference()->GetRefObjNum())) {
+        return false;
+      }
       break;
     }
     case CPDF_Object::kArray: {
@@ -651,10 +660,9 @@ bool CPDF_DataAvail::CheckUnknownPageNode(uint32_t dwPageNo,
         if (!pKid) {
           continue;
         }
-
-        auto pNode = std::make_unique<PageNode>();
-        pNode->page_no_ = pKid->GetRefObjNum();
-        pPageNode->child_nodes_.push_back(std::move(pNode));
+        if (!AddPageNodeKid(pPageNode, pKid->GetRefObjNum())) {
+          return false;
+        }
       }
       break;
     }
@@ -669,11 +677,12 @@ bool CPDF_DataAvail::CheckPageNode(const CPDF_DataAvail::PageNode& pageNode,
                                    int32_t& iCount,
                                    int level) {
   if (level >= kMaxPageRecursionDepth) {
+    internal_status_ = InternalStatus::kError;
     return false;
   }
 
   int32_t iSize = fxcrt::CollectionSize<int32_t>(pageNode.child_nodes_);
-  if (iSize <= 0 || iPage >= iSize) {
+  if (iSize <= 0) {
     internal_status_ = InternalStatus::kError;
     return false;
   }
@@ -732,7 +741,15 @@ bool CPDF_DataAvail::LoadDocPage(uint32_t dwPage) {
     return true;
   }
   int32_t iCount = -1;
-  return CheckPageNode(page_node_, iPage, iCount, 0);
+  if (!CheckPageNode(page_node_, iPage, iCount, 0)) {
+    return false;
+  }
+  // A walk of the whole tree that does not reach the page finds a tree that
+  // does not match its count.
+  if (internal_status_ != InternalStatus::kDone) {
+    internal_status_ = InternalStatus::kError;
+  }
+  return true;
 }
 
 bool CPDF_DataAvail::CheckPageCount() {
@@ -759,6 +776,7 @@ bool CPDF_DataAvail::CheckPageCount() {
 }
 
 bool CPDF_DataAvail::LoadDocPages() {
+  page_node_obj_nums_.insert(pages_obj_num_);
   if (!CheckUnknownPageNode(pages_obj_num_, &page_node_)) {
     return false;
   }

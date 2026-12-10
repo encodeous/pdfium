@@ -27,10 +27,13 @@ class CPDF_AnnotList final : public CPDF_PageRenderContext::AnnotListIface {
   explicit CPDF_AnnotList(CPDF_Page* pPage);
   ~CPDF_AnnotList() override;
 
+  // With `generate_ap`, generates the missing appearances, which writes to
+  // the document. Without it, threads display one list at once.
   void DisplayAnnots(CPDF_RenderContext* context,
                      bool bPrinting,
                      const CFX_Matrix& mtUser2Device,
-                     bool bShowWidget);
+                     bool bShowWidget,
+                     bool generate_ap);
 
   size_t Count() const { return annot_list_.size(); }
   CPDF_Annot* GetAt(size_t index) const { return annot_list_[index].get(); }
@@ -40,7 +43,8 @@ class CPDF_AnnotList final : public CPDF_PageRenderContext::AnnotListIface {
   void DisplayPass(CPDF_RenderContext* context,
                    bool bPrinting,
                    const CFX_Matrix& mtMatrix,
-                   bool bWidget);
+                   bool bWidget,
+                   bool generate_ap);
 
   UnownedPtr<CPDF_Page> const page_;
   UnownedPtr<CPDF_Document> const document_;
