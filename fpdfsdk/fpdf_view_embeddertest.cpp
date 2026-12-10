@@ -2360,8 +2360,12 @@ TEST_F(FPDFViewEmbedderTest, PageWorkLimits) {
   const FPDF_PAGE_WORK_LIMITS kWithin = {1, 1000, 1000, 100000, 1000, 1000000,
                                          1000};
   // AGG counts each dash as a point, and Skia does not.
+#if defined(PDF_USE_SKIA)
   const int dashes = CFX_GEModule::IsSkiaRenderer() ? FPDF_PAGE_WORK_NONE
                                                     : FPDF_PAGE_WORK_POINTS;
+#else
+  const int dashes = FPDF_PAGE_WORK_POINTS;
+#endif  // defined(PDF_USE_SKIA)
   struct Case {
     unsigned long long FPDF_PAGE_WORK_LIMITS::* limit;
     unsigned long long value;

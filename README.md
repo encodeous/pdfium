@@ -1,8 +1,9 @@
 # PDFium fork
 
 This is a fork of [PDFium](https://pdfium.googlesource.com/pdfium/), Google's PDF library (the one in Chrome), with
-prebuilt binaries for macOS, iOS and Linux. It is PDFium's own repository, with its full history, plus a few changes
-as ordinary commits, and the scripts that build and publish the binaries. The changes are not sent upstream.
+prebuilt binaries for macOS, iOS, Linux (x64 and arm64) and WebAssembly. It is PDFium's own repository, with its
+full history, plus a few changes as ordinary commits, and the scripts that build and publish the binaries. The
+changes are not sent upstream.
 
 ## Branches
 
@@ -178,7 +179,10 @@ The frameworks are signed ad hoc; an app signs its embedded copy with its own id
 a Linux machine, in a gclient root of its own (a root's `.gclient` names one target OS), with the gn args above less the Apple ones (`target_os="linux" target_cpu="x64"`, PDFium's own Clang,
 lld and Debian sysroot), and packages `dist/pdfium-linux-x64.tgz` (`lib/libpdfium.so`, `include/`, `licenses/`,
 `BUILD_INFO`: pdfium-binaries' layout) and `dist/pdfium-linux-x64-static.tgz` (the same with `lib/libpdfium.a`), each
-with its `.sha256`, and `BUILD_INFO.linux`. `build-linux.py unittests` runs `pdfium_unittests`.
+with its `.sha256`, and `BUILD_INFO.linux`. It cross-compiles the same for Linux arm64 (`target_cpu="arm64"`, with
+Chromium's Debian arm64 sysroot, which `sync` gets through `target_cpu = ["arm64"]` in `.gclient`) into
+`dist/pdfium-linux-arm64.tgz` and `dist/pdfium-linux-arm64-static.tgz`, as pdfium-binaries does.
+`build-linux.py unittests` runs `pdfium_unittests` for x64.
 
 ### WebAssembly
 
@@ -214,8 +218,8 @@ runtime of the system or of Swift). Its `FPDF*` functions are the API of the sha
   `AppKit` on macOS. No `PDFium.framework` is embedded, signed or loaded, and no `install_name_tool` step is
   needed. A Rust staticlib that links it (`cargo:rustc-link-lib=static=pdfium`) carries PDFium inside, so the app
   links that one archive.
-- **Linux:** `lib/libpdfium.a` of `pdfium-linux-x64-static.tgz`. Link `-lpdfium`, `-lm -lpthread` and `-lgcc_s` (the
-  unwinder); a Rust program links these already. Nothing else is needed at run time but glibc.
+- **Linux:** `lib/libpdfium.a` of `pdfium-linux-x64-static.tgz` or `pdfium-linux-arm64-static.tgz`. Link
+  `-lpdfium`, `-lm -lpthread` and `-lgcc_s` (the unwinder); a Rust program links these already. Nothing else is needed at run time but glibc.
 
 ## Releases
 
@@ -223,8 +227,9 @@ Releases are named **`chromium-<n>-<build>`**: the upstream branch number and th
 (`chromium-8127-1`, `chromium-8127-2` after a change to the fork or an upstream fix on the same branch,
 `chromium-8150-1` after a roll). The tag points at the commit on `fork/chromium-<n>` the release was built from.
 Assets: `PDFium.xcframework.zip`, `PDFium-static.xcframework.zip`, their `.sha256`, `LICENSES.txt` and `BUILD_INFO`
-(commit, upstream, the fork's changes, toolchain, gn args), and `pdfium-linux-x64.tgz`, `pdfium-linux-x64-static.tgz`
-and `pdfium-wasm32.tgz` with their `.sha256`, built from the same commit.
+(commit, upstream, the fork's changes, toolchain, gn args), and `pdfium-linux-x64.tgz`, `pdfium-linux-x64-static.tgz`,
+`pdfium-linux-arm64.tgz`, `pdfium-linux-arm64-static.tgz` and `pdfium-wasm32.tgz` with their `.sha256`, built from
+the same commit.
 
 A release is built and published in CI: push its tag, an annotated tag on the commit of `fork/chromium-<n>`
 to release, and `.github/workflows/release.yml` does the rest. Push the branch first, so the tag extends it:
