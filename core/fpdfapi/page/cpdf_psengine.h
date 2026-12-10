@@ -91,7 +91,7 @@ class CPDF_PSProc {
   ~CPDF_PSProc();
 
   bool Parse(CPDF_SimpleParser* parser, int depth);
-  bool Execute(CPDF_PSEngine* pEngine);
+  bool Execute(CPDF_PSEngine* pEngine) const;
 
   // These methods are exposed for testing.
   void AddOperatorForTesting(ByteStringView word);
@@ -114,6 +114,9 @@ class CPDF_PSEngine {
 
   bool Parse(pdfium::span<const uint8_t> input);
   bool Execute();
+  // Runs the program of this engine on the stack of `engine`, so that threads
+  // share one parsed program.
+  bool ExecuteOn(CPDF_PSEngine* engine) const;
   bool DoOperator(PDF_PSOP op);
   void Reset() { stack_count_ = 0; }
   void Push(float value);

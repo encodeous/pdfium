@@ -506,6 +506,72 @@ FPDF_EXPORT FPDF_PAGE FPDF_CALLCONV FPDF_LoadPage(FPDF_DOCUMENT document,
   return FPDFPageFromIPDFPage(pPage.Leak());
 }
 
+static_assert(fxcrt::WorkMeter::kObjects + 1 == FPDF_PAGE_WORK_OBJECTS);
+static_assert(fxcrt::WorkMeter::kClipPaths + 1 == FPDF_PAGE_WORK_CLIP_PATHS);
+
+namespace {
+
+// The limits of `limits`, or none for null. False for a version other than 1.
+bool ToWorkLimits(const FPDF_PAGE_WORK_LIMITS* limits,
+                  fxcrt::WorkMeter::Limits* out) {
+  *out = {};
+  if (!limits) {
+    return true;
+  }
+  if (limits->version != 1) {
+    return false;
+  }
+  *out = {limits->objects,      limits->points,
+          limits->stream_bytes, limits->image_bytes,
+          limits->pattern_pixels, limits->clip_paths};
+  return true;
+}
+
+}  // namespace
+
+FPDF_EXPORT FPDF_BOOL FPDF_CALLCONV
+FPDF_SetDefaultWorkLimits(const FPDF_PAGE_WORK_LIMITS* limits) {
+  fxcrt::WorkMeter::Limits set;
+  if (!ToWorkLimits(limits, &set)) {
+    return false;
+  }
+  fxcrt::WorkMeter::SetDefaultLimits(set);
+  return true;
+}
+
+FPDF_EXPORT FPDF_BOOL FPDF_CALLCONV
+FPDF_SetPageWorkLimits(FPDF_DOCUMENT document,
+                       const FPDF_PAGE_WORK_LIMITS* limits) {
+  CPDF_Document* doc = CPDFDocumentFromFPDFDocument(document);
+  fxcrt::WorkMeter::Limits set;
+  if (!doc || !ToWorkLimits(limits, &set)) {
+    return false;
+  }
+  doc->SetPageWorkLimits(set);
+  return true;
+}
+
+FPDF_EXPORT FPDF_BOOL FPDF_CALLCONV
+FPDF_GetDocumentWork(FPDF_DOCUMENT document, FPDF_PAGE_WORK_LIMITS* counts) {
+  CPDF_Document* doc = CPDFDocumentFromFPDFDocument(document);
+  if (!doc || !counts || counts->version != 1) {
+    return false;
+  }
+  const fxcrt::WorkMeter::Limits& kept = doc->work()->counts();
+  counts->objects = kept[fxcrt::WorkMeter::kObjects];
+  counts->points = kept[fxcrt::WorkMeter::kPoints];
+  counts->stream_bytes = kept[fxcrt::WorkMeter::kStreamBytes];
+  counts->image_bytes = kept[fxcrt::WorkMeter::kImageBytes];
+  counts->pattern_pixels = kept[fxcrt::WorkMeter::kPatternPixels];
+  counts->clip_paths = kept[fxcrt::WorkMeter::kClipPaths];
+  return true;
+}
+
+FPDF_EXPORT int FPDF_CALLCONV FPDFPage_GetWorkLimitExceeded(FPDF_PAGE page) {
+  CPDF_Page* pdf_page = CPDFPageFromFPDFPage(page);
+  return pdf_page ? pdf_page->GetWorkLimitExceeded() : FPDF_PAGE_WORK_NONE;
+}
+
 FPDF_EXPORT float FPDF_CALLCONV FPDF_GetPageWidthF(FPDF_PAGE page) {
   IPDF_Page* pPage = IPDFPageFromFPDFPage(page);
   return pPage ? pPage->GetPageWidth() : 0.0f;
@@ -904,7 +970,15 @@ FPDF_EXPORT void FPDF_CALLCONV FPDF_ClosePage(FPDF_PAGE page) {
   // This will delete the PageView object corresponding to |pPage|. We must
   // cleanup the PageView before releasing the reference on |pPage| as it will
   // attempt to reset the PageView during destruction.
-  pPage->AsPDFPage()->ClearView();
+  CPDF_Page* pdf_page = pPage->AsPDFPage();
+  pdf_page->ClearView();
+
+  // With the page gone, the fonts only it used can go too.
+  CPDF_Document* document = pdf_page->GetDocument();
+  pPage.Reset();
+  if (document) {
+    CPDF_DocPageData::FromDocument(document)->PurgeUnusedFonts();
+  }
 }
 
 FPDF_EXPORT void FPDF_CALLCONV FPDF_CloseDocument(FPDF_DOCUMENT document) {

@@ -9,6 +9,7 @@
 
 #include <map>
 #include <memory>
+#include <mutex>
 #include <set>
 
 #include "core/fpdfapi/font/cpdf_font.h"
@@ -57,6 +58,20 @@ class CPDF_DocPageData final : public CPDF_Document::PageDataIface,
   RetainPtr<CPDF_Font> AddFont(std::unique_ptr<CFX_Font> font,
                                FX_Charset charset);
   RetainPtr<CPDF_Font> GetFont(RetainPtr<CPDF_Dictionary> font_dict);
+
+  // Lets go of the embedded fonts nothing else holds (no open page uses them),
+  // keeping the most recently used ones while their font programs total at
+  // most `unused_font_budget_` bytes. Without it a document keeps every font it
+  // has ever loaded, with its decoded program, FreeType face and platform font
+  // (Core Graphics), for its whole life: gigabytes for a book that embeds new
+  // subset fonts on every page.
+  void PurgeUnusedFonts();
+
+  size_t GetFontCountForTesting() const { return font_map_.size(); }
+  size_t GetFontFileCountForTesting() const { return font_file_map_.size(); }
+  void SetUnusedFontBudgetForTesting(size_t bytes) {
+    unused_font_budget_ = bytes;
+  }
   RetainPtr<CPDF_Font> AddStandardFont(const ByteString& fontName,
                                        const CPDF_FontEncoding* pEncoding);
   RetainPtr<CPDF_Font> GetStandardFont(const ByteString& fontName,
@@ -119,6 +134,12 @@ class CPDF_DocPageData final : public CPDF_Document::PageDataIface,
 
   bool force_clear_ = false;
 
+  // Covers each map below and the font use counts: a find, an insert or an
+  // erase, never a build, because a build can come back here. Threads that
+  // miss one key each build it, and the first insert wins. A value that a
+  // cancel cut is not kept. A value leaves a map under the lock, and dies
+  // after it, because a font that dies comes back here.
+  std::mutex lock_;
   // Specific destruction order may be required between maps.
   std::map<HashIccProfileKey, RetainPtr<const CPDF_Stream>>
       hash_icc_profile_map_;
@@ -130,7 +151,14 @@ class CPDF_DocPageData final : public CPDF_Document::PageDataIface,
       icc_profile_map_;
   std::map<RetainPtr<const CPDF_Object>, RetainPtr<CPDF_Pattern>> pattern_map_;
   std::map<uint32_t, RetainPtr<CPDF_Image>> image_map_;
-  std::map<RetainPtr<const CPDF_Dictionary>, RetainPtr<CPDF_Font>> font_map_;
+  struct FontEntry {
+    RetainPtr<CPDF_Font> font;
+    // `font_use_count_` when it was last asked for, for PurgeUnusedFonts().
+    uint64_t last_use = 0;
+  };
+  uint64_t font_use_count_ = 0;
+  size_t unused_font_budget_ = 8 * 1024 * 1024;
+  std::map<RetainPtr<const CPDF_Dictionary>, FontEntry> font_map_;
 };
 
 #endif  // CORE_FPDFAPI_PAGE_CPDF_DOCPAGEDATA_H_

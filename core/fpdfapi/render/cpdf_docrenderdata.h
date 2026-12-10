@@ -9,6 +9,7 @@
 
 #include <functional>
 #include <map>
+#include <mutex>
 
 #include "build/build_config.h"
 #include "core/fpdfapi/parser/cpdf_document.h"
@@ -39,6 +40,10 @@ class CPDF_DocRenderData : public CPDF_Document::RenderDataIface {
   CPDF_DocRenderData(const CPDF_DocRenderData&) = delete;
   CPDF_DocRenderData& operator=(const CPDF_DocRenderData&) = delete;
 
+  // Covers the maps of each document. A Type 3 cache takes it as it dies,
+  // to leave its map.
+  static std::mutex& MapLock();
+
   // The argument to these methods must be non-null.
   RetainPtr<CPDF_Type3Cache> GetCachedType3(CPDF_Type3Font* font);
   RetainPtr<CPDF_TransferFunc> GetTransferFunc(
@@ -57,7 +62,7 @@ class CPDF_DocRenderData : public CPDF_Document::RenderDataIface {
   // TODO(tsepez): investigate this map outliving its font keys.
   std::map<CPDF_Font*, ObservedPtr<CPDF_Type3Cache>> type3_face_map_;
   std::map<RetainPtr<const CPDF_Object>,
-           ObservedPtr<CPDF_TransferFunc>,
+           RetainPtr<CPDF_TransferFunc>,
            std::less<>>
       transfer_func_map_;
 

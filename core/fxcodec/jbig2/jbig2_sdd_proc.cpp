@@ -423,6 +423,10 @@ std::unique_ptr<CJBig2_SymbolDict> CJBig2_SDDProc::DecodeHuffman(
         }
 
         BHC = std::make_unique<CJBig2_Image>(TOTWIDTH, HCHEIGHT);
+        // A count of the work that fails leaves the image with no data.
+        if (safe_image_size.ValueOrDie() != 0 && !BHC->has_data()) {
+          return nullptr;
+        }
         for (uint32_t i = 0; i < HCHEIGHT; ++i) {
           fxcrt::spancpy(BHC->GetLine(i), pStream->getCurrentSpan(stride));
           pStream->addOffset(stride);

@@ -284,6 +284,13 @@ source_set("fx_lcms2") {
     # Must be after no_chromium_code for warning flags to be ordered correctly.
     ":fx_lcms2_warnings",
   ]
+
+  # lcms2 reads the time with the reentrant call, as threads use it at once.
+  if (is_win) {
+    defines = [ "HAVE_GMTIME_S" ]
+  } else {
+    defines = [ "HAVE_GMTIME_R" ]
+  }
   sources = [
     "lcms/src/include/lcms2.h",
     "lcms/src/include/lcms2_plugin.h",

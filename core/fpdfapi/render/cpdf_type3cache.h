@@ -11,6 +11,7 @@
 
 #include <map>
 #include <memory>
+#include <mutex>
 #include <tuple>
 
 #include "core/fxcrt/bytestring.h"
@@ -40,6 +41,8 @@ class CPDF_Type3Cache final : public Retainable, public Observable {
                                                const CFX_Matrix& mtMatrix);
 
   RetainPtr<CPDF_Type3Font> const font_;
+  // Covers `size_map_` and the glyph maps in it.
+  std::mutex lock_;
   std::map<SizeKey, std::unique_ptr<CPDF_Type3GlyphMap>> size_map_;
 };
 

@@ -7,6 +7,7 @@
 #include "core/fxcrt/bytestring_pool.h"
 
 #include <memory>
+#include <mutex>
 
 #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 
@@ -23,10 +24,12 @@ class ByteStringPoolImpl final : public ByteStringPool {
     if (str.IsEmpty()) {
       return str;
     }
+    std::lock_guard<std::mutex> lock(lock_);
     return *pool_.insert(str).first;
   }
 
  private:
+  std::mutex lock_;
   absl::flat_hash_set<ByteString> pool_;
 };
 

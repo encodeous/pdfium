@@ -29,6 +29,7 @@
 #include "core/fxcrt/fixed_size_data_vector.h"
 #include "core/fxcrt/fx_extension.h"
 #include "core/fxcrt/fx_safe_types.h"
+#include "core/fxcrt/work_meter.h"
 
 namespace {
 
@@ -76,7 +77,7 @@ class ReadableSubStream final : public IFX_SeekableReadStream {
 }  // namespace
 
 // static
-uint32_t CPDF_SyntaxParser::s_CurrentRecursionDepth = 0;
+thread_local uint32_t CPDF_SyntaxParser::s_CurrentRecursionDepth = 0;
 
 CPDF_SyntaxParser::CPDF_SyntaxParser(
     RetainPtr<IFX_SeekableReadStream> file_access)
@@ -579,11 +580,17 @@ RetainPtr<CPDF_Object> CPDF_SyntaxParser::GetObjectBodyInternal(
     auto pArray = pdfium::MakeRetain<CPDF_Array>();
     while (RetainPtr<CPDF_Object> pObj =
                GetObjectBodyInternal(pObjList, ParseType::kLoose)) {
+      // Past the work limits, the array does not read.
+      if (!fxcrt::WorkMeter::Fits(fxcrt::WorkMeter::kObjects,
+                                  pArray->size() + 1)) {
+        return nullptr;
+      }
       // `pObj` cannot be a stream, per ISO 32000-1:2008 section 7.3.8.1.
       if (!pObj->IsStream()) {
         pArray->Append(std::move(pObj));
       }
     }
+    fxcrt::WorkMeter::Count(fxcrt::WorkMeter::kObjects, pArray->size());
     return (parse_type == ParseType::kLoose || word_buffer_[0] == ']')
                ? std::move(pArray)
                : nullptr;
@@ -637,7 +644,12 @@ RetainPtr<CPDF_Object> CPDF_SyntaxParser::GetObjectBodyInternal(
       if (key.GetLength() > 1 && !pObj->IsStream()) {
         dict->SetFor(key.Substr(1), std::move(pObj));
       }
+      // Past the work limits, the dictionary does not read.
+      if (!fxcrt::WorkMeter::Fits(fxcrt::WorkMeter::kObjects, dict->size())) {
+        return nullptr;
+      }
     }
+    fxcrt::WorkMeter::Count(fxcrt::WorkMeter::kObjects, dict->size());
 
     AutoRestorer<FX_FILESIZE> pos_restorer(&pos_);
     if (GetNextWord().word != "stream") {

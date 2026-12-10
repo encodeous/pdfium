@@ -31,6 +31,7 @@
 #include "core/fxcrt/fx_codepage.h"
 #include "core/fxcrt/fx_safe_types.h"
 #include "core/fxcrt/stl_util.h"
+#include "core/fxcrt/work_meter.h"
 #include "core/fxge/cfx_standardfont.h"
 #include "core/fxge/cfx_substfont.h"
 #include "core/fxge/fx_font.h"
@@ -55,6 +56,7 @@ CPDF_Font::CPDF_Font(CPDF_Document* document,
       base_font_name_(font_dict_->GetByteStringFor("BaseFont")) {}
 
 CPDF_Font::~CPDF_Font() {
+  delete to_unicode_map_.load();
   if (!will_be_destroyed_ && font_file_) {
     document_->MaybePurgeFontFileStreamAcc(std::move(font_file_));
   }
@@ -100,26 +102,21 @@ void CPDF_Font::AppendChar(ByteString* str, uint32_t charcode) const {
 }
 
 WideString CPDF_Font::UnicodeFromCharCode(uint32_t charcode) const {
-  if (!to_unicode_loaded_) {
-    LoadUnicodeMap();
-  }
-
-  return to_unicode_map_ ? to_unicode_map_->Lookup(charcode) : WideString();
+  const CPDF_ToUnicodeMap* map = GetUnicodeMap();
+  return map ? map->Lookup(charcode) : WideString();
 }
 
 uint32_t CPDF_Font::CharCodeFromUnicode(wchar_t unicode) const {
-  if (!to_unicode_loaded_) {
-    LoadUnicodeMap();
-  }
-
-  return to_unicode_map_ ? to_unicode_map_->ReverseLookup(unicode) : 0;
+  const CPDF_ToUnicodeMap* map = GetUnicodeMap();
+  return map ? map->ReverseLookup(unicode) : 0;
 }
 
 bool CPDF_Font::HasFontWidths() const {
   return true;
 }
 
-void CPDF_Font::LoadFontDescriptor(const CPDF_Dictionary* font_desc) {
+void CPDF_Font::LoadFontDescriptor(const CPDF_Dictionary* font_desc,
+                                   bool load_program) {
   flags_ = font_desc->GetIntegerFor("Flags", pdfium::kFontStyleNonSymbolic);
   int ItalicAngle = 0;
   bool bExistItalicAngle = false;
@@ -173,6 +170,9 @@ void CPDF_Font::LoadFontDescriptor(const CPDF_Dictionary* font_desc) {
     font_bbox_.top = pBBox->GetIntegerAt(3);
   }
 
+  if (!load_program) {
+    return;
+  }
   RetainPtr<const CPDF_Stream> font_file = font_desc->GetStreamFor("FontFile");
   if (!font_file) {
     font_file = font_desc->GetStreamFor("FontFile2");
@@ -190,8 +190,18 @@ void CPDF_Font::LoadFontDescriptor(const CPDF_Dictionary* font_desc) {
     return;
   }
 
-  if (!font_.LoadFaceZeroFromSpan(font_file_->GetSpan(), IsVertWriting(),
-                                  key)) {
+  // The document keeps one decoded copy of each font program
+  // (GetFontFileStreamAcc()); share it rather than copy it for each font
+  // dictionary that uses it. A book whose every page has its own font
+  // dictionaries for the same programs kept hundreds of copies. Data the
+  // accessor doesn't own is the stream's, which can change, so it's copied.
+  const bool loaded =
+      font_file_->is_owned()
+          ? font_.LoadFaceZeroFromSharedSpan(
+                font_file_->GetSpan(), font_file_, IsVertWriting(), key)
+          : font_.LoadFaceZeroFromSpan(font_file_->GetSpan(), IsVertWriting(),
+                                       key);
+  if (!loaded) {
     document_->MaybePurgeFontFileStreamAcc(std::move(font_file_));
   }
 }
@@ -263,14 +273,27 @@ bool CPDF_Font::ShouldApplyGlyphSpacingHeuristic(
   return !subst_font->IsActualFontLoaded(base_font_name);
 }
 
-void CPDF_Font::LoadUnicodeMap() const {
-  to_unicode_loaded_ = true;
-  RetainPtr<const CPDF_Stream> pStream = font_dict_->GetStreamFor("ToUnicode");
-  if (!pStream) {
-    return;
+const CPDF_ToUnicodeMap* CPDF_Font::GetUnicodeMap() const {
+  if (to_unicode_loaded_.load(std::memory_order_acquire)) {
+    return to_unicode_map_.load(std::memory_order_acquire);
   }
-
-  to_unicode_map_ = std::make_unique<CPDF_ToUnicodeMap>(std::move(pStream));
+  RetainPtr<const CPDF_Stream> pStream = font_dict_->GetStreamFor("ToUnicode");
+  // A stream or a map that a stop cut is not the map of the font.
+  if (fxcrt::WorkMeter::Stopped()) {
+    return nullptr;
+  }
+  if (pStream) {
+    auto map = std::make_unique<CPDF_ToUnicodeMap>(std::move(pStream));
+    if (fxcrt::WorkMeter::Stopped()) {
+      return nullptr;
+    }
+    const CPDF_ToUnicodeMap* expected = nullptr;
+    if (to_unicode_map_.compare_exchange_strong(expected, map.get())) {
+      map.release();
+    }
+  }
+  to_unicode_loaded_.store(true, std::memory_order_release);
+  return to_unicode_map_.load(std::memory_order_acquire);
 }
 
 int CPDF_Font::GetStringWidth(ByteStringView pString) {
@@ -534,6 +557,7 @@ const char* CPDF_Font::GetAdobeCharName(
 }
 
 uint32_t CPDF_Font::FallbackFontFromCharcode(uint32_t charcode) {
+  std::scoped_lock lock(lock_);
   if (font_fallbacks_.empty()) {
     font_fallbacks_.push_back(std::make_unique<CFX_Font>());
     FX_SAFE_INT32 safe_weight = stem_v_;
@@ -547,13 +571,21 @@ uint32_t CPDF_Font::FallbackFontFromCharcode(uint32_t charcode) {
 }
 
 int CPDF_Font::FallbackGlyphFromCharcode(int fallbackFont, uint32_t charcode) {
-  if (!fxcrt::IndexInBounds(font_fallbacks_, fallbackFont)) {
+  CFX_Font* fallback = GetFontFallback(fallbackFont);
+  if (!fallback) {
     return -1;
   }
 
   WideString str = UnicodeFromCharCode(charcode);
   uint32_t unicode = !str.IsEmpty() ? str.Front() : charcode;
-  int glyph = font_fallbacks_[fallbackFont]->GetCharIndex(unicode);
+  RetainPtr<CFX_Face> face = fallback->GetFace();
+  if (!face) {
+    return -1;
+  }
+  // Other fonts can share the face, and select another charmap.
+  std::scoped_lock session(face->lock());
+  face->SelectCharMap(fxge::FontEncoding::kUnicode);
+  int glyph = face->GetCharIndex(unicode);
   if (glyph == 0) {
     return -1;
   }
@@ -562,6 +594,7 @@ int CPDF_Font::FallbackGlyphFromCharcode(int fallbackFont, uint32_t charcode) {
 }
 
 CFX_Font* CPDF_Font::GetFontFallback(int position) {
+  std::scoped_lock lock(lock_);
   if (position < 0 || static_cast<size_t>(position) >= font_fallbacks_.size()) {
     return nullptr;
   }

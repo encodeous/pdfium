@@ -16,6 +16,7 @@
 #ifndef AGG_RENDER_SCANLINES_INCLUDED
 #define AGG_RENDER_SCANLINES_INCLUDED
 #include "agg_basics.h"
+#include "core/fxcrt/work_meter.h"
 namespace pdfium
 {
 namespace agg
@@ -23,10 +24,15 @@ namespace agg
 template<class Rasterizer, class Scanline, class Renderer>
 void render_scanlines(Rasterizer& ras, Scanline& sl, Renderer& ren, bool no_smooth)
 {
-    if(ras.rewind_scanlines()) {
+    // A cancel ends the sweep, and the call draws no more.
+    if(!fxcrt::WorkMeter::Cancelled() && ras.rewind_scanlines()) {
         sl.reset(ras.min_x(), ras.max_x());
         ren.prepare(unsigned(ras.max_x() - ras.min_x() + 2));
+        unsigned count = 0;
         while(ras.sweep_scanline(sl, no_smooth)) {
+            if ((++count & 63) == 0 && fxcrt::WorkMeter::Cancelled()) {
+                return;
+            }
             ren.render(sl);
         }
     }
