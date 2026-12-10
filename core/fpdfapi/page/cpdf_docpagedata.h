@@ -9,6 +9,7 @@
 
 #include <map>
 #include <memory>
+#include <mutex>
 #include <set>
 
 #include "core/fpdfapi/font/cpdf_font.h"
@@ -133,6 +134,12 @@ class CPDF_DocPageData final : public CPDF_Document::PageDataIface,
 
   bool force_clear_ = false;
 
+  // Covers each map below and the font use counts: a find, an insert or an
+  // erase, never a build, because a build can come back here. Threads that
+  // miss one key each build it, and the first insert wins. A value that a
+  // cancel cut is not kept. A value leaves a map under the lock, and dies
+  // after it, because a font that dies comes back here.
+  std::mutex lock_;
   // Specific destruction order may be required between maps.
   std::map<HashIccProfileKey, RetainPtr<const CPDF_Stream>>
       hash_icc_profile_map_;

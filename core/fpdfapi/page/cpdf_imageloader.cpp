@@ -18,7 +18,15 @@
 
 CPDF_ImageLoader::CPDF_ImageLoader() = default;
 
-CPDF_ImageLoader::~CPDF_ImageLoader() = default;
+CPDF_ImageLoader::~CPDF_ImageLoader() {
+  // A render can end before its decode.
+  if (storing_) {
+    cache_->StoreBitmap(image_.Get(), {}, max_size_required_, context_);
+  }
+  if (cache_) {
+    cache_->ReleaseBitmap(image_.Get());
+  }
+}
 
 bool CPDF_ImageLoader::Start(const CPDF_ImageObject* pImage,
                              CPDF_PageImageCache* pPageImageCache,
@@ -28,31 +36,52 @@ bool CPDF_ImageLoader::Start(const CPDF_ImageObject* pImage,
                              CPDF_ColorSpace::Family eFamily,
                              bool bLoadMask,
                              const CFX_Size& max_size_required) {
-  cache_ = pPageImageCache;
-  image_object_ = pImage;
-  bool should_continue;
-  if (cache_) {
-    should_continue = cache_->StartGetCachedBitmap(
-        image_object_->GetImage(), pFormResource, pPageResource, bStdCS,
-        eFamily, bLoadMask, max_size_required);
-  } else {
-    should_continue = image_object_->GetImage()->StartLoadDIBBase(
-        pFormResource, pPageResource, bStdCS, eFamily, bLoadMask,
-        max_size_required);
+  image_ = pImage->GetImage();
+  if (pPageImageCache) {
+    CPDF_PageImageCache::Decode decode;
+    context_ = {pFormResource, pPageResource, bStdCS, eFamily, bLoadMask};
+    switch (pPageImageCache->FindBitmap(image_, max_size_required, context_,
+                                        &decode)) {
+      case CPDF_PageImageCache::Find::kFound:
+        cache_ = pPageImageCache;
+        cached_ = true;
+        bitmap_ = std::move(decode.bitmap);
+        mask_ = std::move(decode.mask);
+        matte_color_ = decode.matte_color;
+        return false;
+      case CPDF_PageImageCache::Find::kDecodeAndStore:
+        cache_ = pPageImageCache;
+        storing_ = true;
+        max_size_required_ = max_size_required;
+        break;
+      case CPDF_PageImageCache::Find::kDecodeAlone:
+        break;
+    }
   }
-  if (!should_continue) {
-    Finish();
+  dib_ = image_->CreateNewDIB();
+  CPDF_DIB::LoadState ret =
+      dib_->StartLoadDIBBase(true, pFormResource, pPageResource, bStdCS,
+                             eFamily, bLoadMask, max_size_required);
+  if (ret == CPDF_DIB::LoadState::kContinue) {
+    return true;
   }
-  return should_continue;
+  Finish(ret == CPDF_DIB::LoadState::kSuccess);
+  return false;
 }
 
 bool CPDF_ImageLoader::Continue(PauseIndicatorIface* pPause) {
-  bool should_continue = cache_ ? cache_->Continue(pPause)
-                                : image_object_->GetImage()->Continue(pPause);
-  if (!should_continue) {
-    Finish();
+  CPDF_DIB::LoadState ret = dib_->ContinueLoadDIBBase(pPause);
+  if (ret == CPDF_DIB::LoadState::kContinue) {
+    // The render pauses and returns, so the draws on other threads stop
+    // waiting, and this decode goes on alone.
+    if (storing_) {
+      cache_->StoreBitmap(image_.Get(), {}, max_size_required_, context_);
+      storing_ = false;
+    }
+    return true;
   }
-  return should_continue;
+  Finish(ret == CPDF_DIB::LoadState::kSuccess);
+  return false;
 }
 
 RetainPtr<CFX_DIBBase> CPDF_ImageLoader::TranslateImage(
@@ -67,17 +96,21 @@ RetainPtr<CFX_DIBBase> CPDF_ImageLoader::TranslateImage(
   return bitmap_;
 }
 
-void CPDF_ImageLoader::Finish() {
-  if (cache_) {
-    cached_ = true;
-    bitmap_ = cache_->DetachCurBitmap();
-    mask_ = cache_->DetachCurMask();
-    matte_color_ = cache_->GetCurMatteColor();
-    return;
+void CPDF_ImageLoader::Finish(bool success) {
+  CPDF_PageImageCache::Decode decode;
+  if (success) {
+    decode.mask = dib_->DetachMask();
+    decode.matte_color = dib_->GetMatteColor();
+    decode.bitmap = std::move(dib_);
   }
-  RetainPtr<CPDF_Image> pImage = image_object_->GetImage();
-  cached_ = false;
-  bitmap_ = pImage->DetachBitmap();
-  mask_ = pImage->DetachMask();
-  matte_color_ = pImage->GetMatteColor();
+  dib_.Reset();
+  if (storing_) {
+    cached_ = true;
+    decode = cache_->StoreBitmap(image_.Get(), std::move(decode),
+                                 max_size_required_, context_);
+    storing_ = false;
+  }
+  bitmap_ = std::move(decode.bitmap);
+  mask_ = std::move(decode.mask);
+  matte_color_ = decode.matte_color;
 }

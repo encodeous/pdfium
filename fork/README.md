@@ -59,17 +59,22 @@ The changes, squashed into one commit on top of upstream at each roll (its messa
    alone (`FPDFText_LoadPage`, `FPDFImageObj_GetBitmap`, `FPDFPageObj_GetRenderedFillPattern`). Every allocation or loop that grows with
    the input passes a count: objects any holder appends (again at each form draw, each tiling cell and Type 3
    character a render draws again), saved states, nested marks, the elements of each array and dictionary the
-   parsers make; points, character codes and dash entries; stream bytes after filters (flate, LZW and run-length stop
+   parsers make; points, character codes, dash entries and the dashes that AGG draws; stream bytes after filters (flate, LZW and run-length stop
    before they pass the limit); the decoded bytes of each image at the size in its data (JPX at OpenJPEG's 4 bytes a
    sample, JBIG2 images and their growth, glyph bitmaps, inline images); the pixels of tiling cells, function and mesh
    shadings, and PostScript operators run; and the paths clip states copy. The default and a document check each
    count alone and never stop, and what they count inside a page's scope adds up on the page's meter; a page, a render and a call add up, and past a limit the parse or the render stops at
    the next object. A stop never leaves a part of a result in a cache that outlives its scope: a cut Type 3 glyph,
    glyph bitmap or appearance is not kept, a cut mask fails its image, and the document's own loads run under the
-   document's meter, so a page's stop never empties them. A dash phase AGG cannot start (a failed check, or a start
-   that never ends) stops too, and a squiggly appearance whose steps add nothing is not made. The page image cache
-   keeps no image too large to realize after a trim. With no limit set nothing is counted and PDFium works as
-   upstream, apart from the squiggly loop, which no longer hangs. With the embedder tests
+   document's meter, so a page's stop never empties them. PDFium makes no squiggly appearance whose steps add nothing. The page image cache
+   keeps no image too large to realize after a trim. With no limit set, PDFium counts nothing and works as
+   upstream, with two exceptions. The squiggly loop no longer hangs. The AGG dashes always end, where upstream fails a
+   check or never ends. Where the reduction of the phase in single precision falls below 0 or far past the cycle, an
+   exact `fmod()` takes its place. A segment whose dashes are each at most half the spacing of floats near its length
+   ends the stroke. The cycle that turns dashes off counts only the 32 entries that AGG keeps, and a cycle that is not
+   a number strokes solid. The dashes count on the render alone, and not on the tally of the page, because each tile
+   draws them again. Under a meter that checks each count alone, they never stop.
+   `FPDF_PAGE_WORK_DASHES` (7) stays reserved, and no call reports it. With the embedder tests
    `FPDFViewEmbedderTest.PageWorkLimits` and `PageWorkLimitsLeaveNoPartOfAResult` (`page_work_limits.in`,
    `page_work_reuse.in`).
 11. **Map Type 1 glyph names through FreeType on Apple too.** Upstream makes a Core Graphics font for each Type 1 font
@@ -78,6 +83,59 @@ The changes, squashed into one commit on top of upstream at each roll (its messa
    Apple then picks fallback fonts as Linux does. On an M4, a 300-page file with its own Type 1 font dictionaries on
    each page loads its pages and their text 27-32 % faster (1,800 Core Graphics fonts not made), and a 214-page pdfTeX
    paper 13-18 % faster.
+12. **Let several threads share one document.** The reference counts of objects and strings are atomic, and so are
+   the lock counts of dictionaries and arrays, which each const iteration changes. The globals that hold the state of
+   one call are thread-local: the last error, the depth of the syntax parser and of Type 3 char loads, the flags of a
+   callback to the embedder, and the standard CMYK conversion of an image load. Each thread has its own current
+   work meter, and a call can be cancelled from any thread: its next count fails, also for what the document loads
+   for it.
+   A face of FreeType has a lock, which each call that uses its state holds, and a caller holds across a sequence
+   such as a charmap choice and its lookups. A read of the flags of a face holds it too, because the design of a
+   multiple master face writes them. The library has a lock for the make and the free of a face. The font
+   mapper and the font globals lock their caches, and a cache that keeps a raw pointer takes a reference only from a
+   count above 0.
+   A PDF font fills its tables on first use under a lock of its own, or publishes its /ToUnicode map with a
+   compare-and-swap. A map or a Type 3 char that a stop cut is not kept.
+   The glyph cache of a face has a lock. A miss renders its glyph with no lock of the cache, and the first insert
+   wins. Each thread remembers the glyphs that it found, so that a find of one again takes no lock. The font
+   manager finds a glyph cache under a lock, and takes a reference only from a count above 0.
+   Threads read the objects of a document at once, and one thread at a time parses or adds one: the object map has a
+   lock, and a recursive parse lock holds a parse from its miss to its publication. An object or an object stream
+   that a cancel cut is not kept. The string pool of a document locks its insert.
+   One mutex covers the resource caches of a document for a find, an insert or an erase. A build runs outside it,
+   and the first insert wins. A purged font dies after the unlock.
+   The shared lazy state of patterns, PostScript functions, Type 3 glyph caches, transfer functions and JBIG2
+   symbol dictionaries is set in a constructor or under a lock. A PostScript function runs each call on a stack of
+   its own.
+   lcms2 reads the time with `gmtime_r()` (`HAVE_GMTIME_R` in `third_party/BUILD.gn`), and `cmsD50_xyY()` returns a
+   constant (`third_party/lcms/src/src/cmswtpnt.c`), so threads share it with no race.
+   A render with a work (`FPDF_RenderPageBitmapWithWork()`) keeps its state and its meter in the call, not in the
+   page, so threads render one page at once, and any thread can cancel the work (`FPDFWork_Cancel()`). A render
+   writes nothing to a page object. The draws with a work of one page count on one tally of the page, so the draws
+   in flight stay within the limits of one draw. A kept decode stays on the tally while a draw uses it. `public/fpdf_threads.h` and `fpdfsdk/fpdf_threads.cpp` hold the calls with a work,
+   and the header gives the lock that an embedder holds for each call.
+   The decoded images of a page are shared: one draw decodes an image, and the draws on other threads wait for it,
+   or decode alone when their render stops or pauses. An image draw decodes into its own loader, not into the
+   image. The cache keeps the decode of one draw context for each image, and a draw in another context decodes
+   alone. A huge decode stays only while a draw uses it, so the draws in flight share one copy.
+   `FPDF_LoadPageWithWork()` loads a page that a walk of the page tree found before, with a work, and writes
+   nothing. The walk stays in the calls under the exclusive lock, and reads the tree only as far as the page.
+   `FPDFText_LoadUnrotatedPage()` loads the text of a page as if it had no `/Rotate`, with a work, and writes
+   nothing.
+   `FPDFPage_PrepareAnnots()` builds the annotation list of a page, with its appearances, under the exclusive lock
+   and one budget. A list draws an annotation that `/Annots` names more than once only once.
+   A render with a work and `FPDF_ANNOT` draws that list and writes nothing. `FPDF_FFLDrawWithWork()` draws the
+   form fields with a work. It finds the page view and never makes one, and the draws of one view take turns.
+   `FORM_OnAfterLoadPage()` parses the appearances of the fields under one budget. Only it and the prepare keep the
+   appearances that they parse. A draw of the fields, with a work or not, frees what it parses at its end.
+   A cancel also stops a draw inside its long loops. These are the path and the sweep of AGG, each segment of dashes,
+   the rows of a function shading and the triangles of a mesh. They are also the rows of a stretch and the copy of a
+   large decode.
+   `fpdf_threads_embeddertest.cpp` renders the tiles of each page of `threads.pdf` on 8 threads, with cancels at
+   random checks, and compares them with the tiles of one thread. It also cancels a load and a render at each check,
+   and compares the next render with the render of a document that no cancel cut. A third test renders two documents
+   of one file while the pages of one of them close and load again, and then that document closes. A fourth test opens
+   a document of one file on each thread with no font info, so that the documents share a multiple master face.
 
 ## Building
 

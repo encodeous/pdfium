@@ -12,6 +12,7 @@
 
 #include <map>
 #include <memory>
+#include <mutex>
 
 #include "core/fxcrt/observed_ptr.h"
 #include "core/fxcrt/retain_ptr.h"
@@ -41,6 +42,9 @@ class CFX_FontMgr {
 
   explicit CFX_FontMgr(FontBackend backend);
   ~CFX_FontMgr();
+
+  // Covers the map of glyph caches, which a cache leaves when it dies.
+  static std::mutex& GlyphCacheLock();
 
   RetainPtr<CFX_GlyphCache> GetGlyphCache(const CFX_Font* font);
 

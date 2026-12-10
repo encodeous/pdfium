@@ -2359,6 +2359,9 @@ TEST_F(FPDFViewEmbedderTest, PageWorkLimits) {
   // Limits that each page stays within.
   const FPDF_PAGE_WORK_LIMITS kWithin = {1, 1000, 1000, 100000, 1000, 1000000,
                                          1000};
+  // AGG counts each dash as a point, and Skia does not.
+  const int dashes = CFX_GEModule::IsSkiaRenderer() ? FPDF_PAGE_WORK_NONE
+                                                    : FPDF_PAGE_WORK_POINTS;
   struct Case {
     unsigned long long FPDF_PAGE_WORK_LIMITS::* limit;
     unsigned long long value;
@@ -2380,10 +2383,10 @@ TEST_F(FPDFViewEmbedderTest, PageWorkLimits) {
       {&FPDF_PAGE_WORK_LIMITS::pattern_pixels, 1000, FPDF_PAGE_WORK_NONE,
        FPDF_PAGE_WORK_PATTERN_PIXELS},
       // Upstream fails a check on the first of these pages, and never ends the
-      // others.
-      {nullptr, 0, FPDF_PAGE_WORK_NONE, FPDF_PAGE_WORK_DASHES},
-      {nullptr, 0, FPDF_PAGE_WORK_NONE, FPDF_PAGE_WORK_DASHES},
-      {nullptr, 0, FPDF_PAGE_WORK_POINTS, FPDF_PAGE_WORK_POINTS},
+      // others. The 1,067 dashes of the second pass the points of kWithin.
+      {nullptr, 0, FPDF_PAGE_WORK_NONE, FPDF_PAGE_WORK_NONE},
+      {nullptr, 0, FPDF_PAGE_WORK_NONE, dashes},
+      {nullptr, 0, FPDF_PAGE_WORK_NONE, FPDF_PAGE_WORK_NONE},
       // A scale that overflows: the stroke draws, and fails no check.
       {nullptr, 0, FPDF_PAGE_WORK_NONE, FPDF_PAGE_WORK_NONE},
       // Saved states and nested marks count as objects, and dash arrays as
@@ -2391,6 +2394,8 @@ TEST_F(FPDFViewEmbedderTest, PageWorkLimits) {
       {nullptr, 0, FPDF_PAGE_WORK_OBJECTS, FPDF_PAGE_WORK_OBJECTS},
       {nullptr, 0, FPDF_PAGE_WORK_OBJECTS, FPDF_PAGE_WORK_OBJECTS},
       {nullptr, 0, FPDF_PAGE_WORK_POINTS, FPDF_PAGE_WORK_POINTS},
+      // Upstream never ends these dashes.
+      {nullptr, 0, FPDF_PAGE_WORK_NONE, FPDF_PAGE_WORK_NONE},
   };
   ASSERT_EQ(static_cast<int>(std::size(kCases)),
             FPDF_GetPageCount(document()));
@@ -2398,9 +2403,11 @@ TEST_F(FPDFViewEmbedderTest, PageWorkLimits) {
   for (int i = 0; i < static_cast<int>(std::size(kCases)); ++i) {
     const Case& c = kCases[i];
     FPDF_PAGE_WORK_LIMITS limits = kWithin;
-    // The last pages pass a limit at each pass. The squiggly markup keeps the
-    // appearance of its first pass in the document.
-    for (int pass = 0; pass < (i < 7 ? 3 : 1); ++pass) {
+    // The last pages have no limit of their own to pass, so they skip pass 1.
+    for (int pass = 0; pass < 3; ++pass) {
+      if (pass == 1 && !c.limit) {
+        continue;
+      }
       // Pass 0 within the limits, pass 1 past one, pass 2 with no limit.
       if (pass == 1 && c.limit) {
         limits.*(c.limit) = c.value;
@@ -2409,6 +2416,14 @@ TEST_F(FPDFViewEmbedderTest, PageWorkLimits) {
           FPDF_SetPageWorkLimits(document(), pass == 2 ? nullptr : &limits));
       FPDF_PAGE page = LoadPage(i);
       ASSERT_TRUE(page);
+      if (i == 0 && pass == 0) {
+        // The document counts what it keeps: the objects that it parsed.
+        FPDF_PAGE_WORK_LIMITS kept = {1};
+        ASSERT_TRUE(FPDF_GetDocumentWork(document(), &kept));
+        EXPECT_GT(kept.objects, 0u);
+        kept.version = 2;
+        EXPECT_FALSE(FPDF_GetDocumentWork(document(), &kept));
+      }
       const bool past = pass == 1 || (pass == 0 && !c.limit);
       EXPECT_EQ(past ? c.at_load : FPDF_PAGE_WORK_NONE,
                 FPDFPage_GetWorkLimitExceeded(page))
@@ -2426,13 +2441,6 @@ TEST_F(FPDFViewEmbedderTest, PageWorkLimits) {
   }
   EXPECT_EQ(hashes[0], hashes[1]);
 
-  // The document counts what it keeps: the objects that it parsed.
-  FPDF_PAGE_WORK_LIMITS kept = {1};
-  ASSERT_TRUE(FPDF_GetDocumentWork(document(), &kept));
-  EXPECT_GT(kept.objects, 0u);
-  kept.version = 2;
-  EXPECT_FALSE(FPDF_GetDocumentWork(document(), &kept));
-
   // The fill of page 6 is a tiling pattern, and the call renders nothing.
   {
     FPDF_PAGE_WORK_LIMITS cell = kWithin;
@@ -2445,6 +2453,19 @@ TEST_F(FPDFViewEmbedderTest, PageWorkLimits) {
     EXPECT_FALSE(ScopedFPDFBitmap(FPDFPageObj_GetRenderedFillPattern(
         document(), FPDFPage_GetObject(tiled, 0))));
     UnloadPage(tiled);
+  }
+
+  // With no limit on the page, the default checks each count alone. It never
+  // ends the 1,067 dashes of the one segment of page 8, which pass its points.
+  {
+    ASSERT_TRUE(FPDF_SetPageWorkLimits(document(), nullptr));
+    FPDF_PAGE dashed = LoadPage(8);
+    ASSERT_TRUE(dashed);
+    const std::string full = HashBitmap(RenderLoadedPage(dashed).get());
+    ASSERT_TRUE(FPDF_SetDefaultWorkLimits(&kWithin));
+    EXPECT_EQ(full, HashBitmap(RenderLoadedPage(dashed).get()));
+    ASSERT_TRUE(FPDF_SetDefaultWorkLimits(nullptr));
+    UnloadPage(dashed);
   }
 
   // A progressive render counts its start and each step together.

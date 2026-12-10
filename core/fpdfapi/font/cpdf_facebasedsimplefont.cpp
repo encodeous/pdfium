@@ -20,7 +20,7 @@ CPDF_FaceBasedSimpleFont::CPDF_FaceBasedSimpleFont(
     CPDF_Document* document,
     RetainPtr<CPDF_Dictionary> font_dict)
     : CPDF_SimpleFont(document, std::move(font_dict)) {
-  char_width_.fill(0xffff);
+  std::ranges::fill(char_width_, 0xffff);
   glyph_index_.fill(0xffff);
   char_bbox_.fill(FX_RECT(-1, -1, -1, -1));
 }
@@ -58,7 +58,7 @@ void CPDF_FaceBasedSimpleFont::LoadCharMetrics(int charcode) {
       LoadCharMetrics(32);
       char_bbox_[charcode] = char_bbox_[32];
       if (use_font_width_) {
-        char_width_[charcode] = char_width_[32];
+        char_width_[charcode] = char_width_[32].load();
       }
     }
     return;
@@ -68,6 +68,7 @@ void CPDF_FaceBasedSimpleFont::LoadCharMetrics(int charcode) {
     return;
   }
 
+  std::scoped_lock session(face->lock());
   int err = face->LoadGlyph(glyph_index, /*scale=*/false);
   if (err) {
     return;
@@ -123,6 +124,7 @@ int CPDF_FaceBasedSimpleFont::GetCharWidth(uint32_t charcode) {
   }
 
   if (char_width_[charcode] == 0xffff) {
+    std::scoped_lock lock(lock_);
     LoadCharMetrics(charcode);
     if (char_width_[charcode] == 0xffff) {
       char_width_[charcode] = 0;
@@ -136,6 +138,7 @@ FX_RECT CPDF_FaceBasedSimpleFont::GetCharBBox(uint32_t charcode) {
     charcode = 0;
   }
 
+  std::scoped_lock lock(lock_);
   if (char_bbox_[charcode].left == -1) {
     LoadCharMetrics(charcode);
   }
@@ -181,7 +184,7 @@ bool CPDF_FaceBasedSimpleFont::LoadCommon() {
         int j = i - 32;
         glyph_index_[i] = glyph_index_[j];
         if (char_width_[j]) {
-          char_width_[i] = char_width_[j];
+          char_width_[i] = char_width_[j].load();
           char_bbox_[i] = char_bbox_[j];
         }
       }
@@ -286,7 +289,7 @@ bool CPDF_FaceBasedSimpleFont::LoadForTextOnly(
   const int bottom =
       descent_ ? descent_ : (font_bbox_.bottom ? font_bbox_.bottom : -200);
   for (size_t charcode = 0; charcode < kInternalTableSize; charcode++) {
-    const int width = char_width_[charcode] == 0xffff ? 0 : char_width_[charcode];
+    const int width = char_width_[charcode] == 0xffff ? 0 : char_width_[charcode].load();
     char_bbox_[charcode] = FX_RECT(0, top, width, bottom);
   }
   return true;

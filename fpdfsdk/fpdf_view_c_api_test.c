@@ -28,6 +28,7 @@
 #include "public/fpdf_structtree.h"
 #include "public/fpdf_sysfontinfo.h"
 #include "public/fpdf_text.h"
+#include "public/fpdf_threads.h"
 #include "public/fpdf_thumbnail.h"
 #include "public/fpdf_transformpage.h"
 #include "public/fpdfview.h"
@@ -481,6 +482,17 @@ int CheckPDFiumCApi() {
     CHK(FPDFText_IsHyphen);
     CHK(FPDFText_LoadPage);
     CHK(FPDFText_SetTextOnlyFonts);
+
+    // fpdf_threads.h
+    CHK(FPDFPage_PrepareAnnots);
+    CHK(FPDFText_LoadUnrotatedPage);
+    CHK(FPDFWork_Cancel);
+    CHK(FPDFWork_Create);
+    CHK(FPDFWork_Destroy);
+    CHK(FPDFWork_GetLimitExceeded);
+    CHK(FPDF_FFLDrawWithWork);
+    CHK(FPDF_LoadPageWithWork);
+    CHK(FPDF_RenderPageBitmapWithWork);
 
     // fpdf_thumbnail.h
     CHK(FPDFPage_GetDecodedThumbnailData);

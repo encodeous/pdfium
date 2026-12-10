@@ -9,6 +9,7 @@
 
 #include <stddef.h>
 
+#include <atomic>
 #include <optional>
 #include <set>
 #include <type_traits>
@@ -169,7 +170,7 @@ class CPDF_Array final : public CPDF_Object {
 
   std::vector<RetainPtr<CPDF_Object>> objects_;
   WeakPtr<ByteStringPool> pool_;
-  mutable uint32_t lock_count_ = 0;
+  mutable std::atomic<uint32_t> lock_count_ = 0;
 };
 
 class CPDF_ArrayLocker {

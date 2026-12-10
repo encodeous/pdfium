@@ -329,6 +329,9 @@ void DrawFuncShading(const RetainPtr<CFX_DIBitmap>& pBitmap,
   CHECK_GE(total_results, pCS->ComponentCount());
   std::vector<float> result_array(total_results);
   for (int row = 0; row < height; ++row) {
+    if (fxcrt::WorkMeter::Cancelled()) {
+      return;
+    }
     auto dib_buf = pBitmap->GetWritableScanlineAs<uint32_t>(row);
     for (int column = 0; column < width; column++) {
       CFX_PointF pos = matrix.Transform(
@@ -504,7 +507,8 @@ void DrawFreeGouraudShading(
   float c0_max = stream.component_max(0);
 
   std::array<CPDF_MeshVertex, 3> triangle;
-  while (!stream.IsEOF()) {
+  // A triangle that a stop cuts ends the mesh.
+  while (!stream.IsEOF() && !fxcrt::WorkMeter::Stopped()) {
     CPDF_MeshVertex vertex;
     uint32_t flag;
     if (!stream.ReadVertex(mtObject2Bitmap, &vertex, &flag)) {
@@ -581,7 +585,7 @@ void DrawLatticeGouraudShading(
   }
 
   int last_index = 0;
-  while (true) {
+  while (!fxcrt::WorkMeter::Stopped()) {
     vertices[1 - last_index] = stream.ReadVertexRow(mtObject2Bitmap, row_verts);
     if (vertices[1 - last_index].empty()) {
       return;

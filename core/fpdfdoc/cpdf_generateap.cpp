@@ -7,6 +7,7 @@
 #include "core/fpdfdoc/cpdf_generateap.h"
 
 #include <algorithm>
+#include <cmath>
 #include <sstream>
 #include <utility>
 
@@ -1383,6 +1384,11 @@ bool GenerateSquigglyAP(CPDF_Document* doc, CPDF_Dictionary* annot_dict) {
     for (size_t i = 0; i < quad_point_count; ++i) {
       CFX_FloatRect rect = CPDF_Annot::RectFromQuadPoints(annot_dict, i);
       rect.Normalize();
+      // In single precision, a step adds nothing past 2^25, so PDFium makes
+      // no appearance for a wider quad.
+      if (std::max(std::fabs(rect.left), std::fabs(rect.right)) >= 1 << 25) {
+        return false;
+      }
 
       const float top = rect.bottom + kDelta;
       const float bottom = rect.bottom;
@@ -1390,12 +1396,10 @@ bool GenerateSquigglyAP(CPDF_Document* doc, CPDF_Dictionary* annot_dict) {
 
       float x = rect.left + kDelta;
       bool isUpwards = false;
-      // A wide quad makes many points, and in single precision a step adds
-      // nothing past 2^25. Past the work limits, or where a step adds
-      // nothing, the appearance is not made.
+      // A wide quad makes many points. Past the work limits, PDFium makes no
+      // appearance.
       while (x < rect.right) {
-        if (x + kDelta == x ||
-            !fxcrt::WorkMeter::Count(fxcrt::WorkMeter::kPoints, 1)) {
+        if (!fxcrt::WorkMeter::Count(fxcrt::WorkMeter::kPoints, 1)) {
           return false;
         }
         app_stream << x << " " << (isUpwards ? top : bottom) << " l ";

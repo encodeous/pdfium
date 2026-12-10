@@ -319,6 +319,11 @@ pdfium_unittest_source_set("unittests") {
   configs = []
   pdfium_root_dir = "../../"
 
+  if (pdf_use_agg) {
+    sources += [ "agg/agg_dash_unittest.cpp" ]
+    deps += [ "../../third_party:fx_agg" ]
+  }
+
   # CFX_AndroidFontInfo contains cross-platform logic that can be tested on
   # Linux without Android-specific APIs.
   if (is_linux) {

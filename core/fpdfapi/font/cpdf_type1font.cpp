@@ -136,6 +136,7 @@ void CPDF_Type1Font::LoadGlyphMap() {
   if (!face) {
     return;
   }
+  std::scoped_lock session(face->lock());
 
 #if BUILDFLAG(IS_APPLE)
   // Fork: no Core Graphics font. Text drawn with FPDF_RENDER_NO_NATIVETEXT

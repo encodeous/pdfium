@@ -95,6 +95,7 @@ source_set("fxcrt") {
     "fx_unicode.cpp",
     "fx_unicode.h",
     "immediate_crash.h",
+    "locked_map.h",
     "mask.h",
     "maybe_owned.h",
     "maybe_owned_data_vector.h",

@@ -158,9 +158,10 @@ std::vector<CharCodeAndIndex> CFX_Font::GetCharCodesAndIndices(
 
 #if defined(PDF_ENABLE_XFA) && !BUILDFLAG(IS_WIN)
 void CFX_Font::SetFaceFromFont(const CFX_Font& that) {
-  ClearGlyphCache();
   object_tag_ = 0;
   face_ = that.face_;
+  // XFA draws on one thread, so the cache follows the face.
+  glyph_cache_ = CFX_GEModule::Get()->GetFontMgr()->GetGlyphCache(this);
 }
 
 void CFX_Font::SetSubstFont(std::unique_ptr<CFX_SubstFont> subst) {
@@ -443,15 +444,11 @@ std::optional<FX_RECT> CFX_Font::GetBBox() const {
   return result;
 }
 
-RetainPtr<CFX_GlyphCache> CFX_Font::GetOrCreateGlyphCache() const {
-  if (!glyph_cache_) {
+CFX_GlyphCache* CFX_Font::GetOrCreateGlyphCache() const {
+  std::call_once(glyph_cache_once_, [this] {
     glyph_cache_ = CFX_GEModule::Get()->GetFontMgr()->GetGlyphCache(this);
-  }
-  return glyph_cache_;
-}
-
-void CFX_Font::ClearGlyphCache() {
-  glyph_cache_ = nullptr;
+  });
+  return glyph_cache_.Get();
 }
 
 std::unique_ptr<CFX_Path> CFX_Font::LoadGlyphPathImpl(uint32_t glyph_index,

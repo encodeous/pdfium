@@ -6,6 +6,7 @@
 
 #include "fpdfsdk/cpdfsdk_pageview.h"
 
+#include <chrono>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -18,6 +19,7 @@
 #include "core/fxcrt/autorestorer.h"
 #include "core/fxcrt/check.h"
 #include "core/fxcrt/containers/unique_ptr_adapters.h"
+#include "core/fxcrt/work_meter.h"
 #include "fpdfsdk/cpdfsdk_annot.h"
 #include "fpdfsdk/cpdfsdk_annotiteration.h"
 #include "fpdfsdk/cpdfsdk_annotiterator.h"
@@ -74,6 +76,12 @@ void CPDFSDK_PageView::PageView_OnDraw(CFX_RenderDevice* pDevice,
                                        const CFX_Matrix& mtUser2Device,
                                        CPDF_RenderOptions* pOptions,
                                        const FX_RECT& pClip) {
+  std::unique_lock<std::timed_mutex> lock(draw_lock_, std::defer_lock);
+  while (!lock.try_lock_for(std::chrono::milliseconds(1))) {
+    if (fxcrt::WorkMeter::Cancelled()) {
+      return;
+    }
+  }
   matrix_ = mtUser2Device;
 
 #ifdef PDF_ENABLE_XFA

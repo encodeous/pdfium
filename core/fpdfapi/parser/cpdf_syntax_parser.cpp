@@ -77,7 +77,7 @@ class ReadableSubStream final : public IFX_SeekableReadStream {
 }  // namespace
 
 // static
-uint32_t CPDF_SyntaxParser::s_CurrentRecursionDepth = 0;
+thread_local uint32_t CPDF_SyntaxParser::s_CurrentRecursionDepth = 0;
 
 CPDF_SyntaxParser::CPDF_SyntaxParser(
     RetainPtr<IFX_SeekableReadStream> file_access)

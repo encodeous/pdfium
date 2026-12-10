@@ -73,6 +73,10 @@ void EmbedderTestEnvironment::AddFlag(const std::string& flag) {
     write_pngs_ = true;
     return;
   }
+  if (flag == "--work-limits") {
+    work_limits_ = true;
+    return;
+  }
 
 #if defined(PDF_USE_SKIA)
   std::string value;

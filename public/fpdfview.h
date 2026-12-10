@@ -8,9 +8,8 @@
 // initialize the library, load documents, and render pages, amongst other
 // things.
 //
-// NOTE: None of the PDFium APIs are thread-safe. They expect to be called
-// from a single thread. Barring that, embedders are required to ensure (via
-// a mutex or similar) that only a single PDFium call can be made at a time.
+// NOTE: PDFium calls run on one thread at a time, or under the rules of
+// fpdf_threads.h, which let several threads use one document.
 //
 // NOTE: External docs refer to this file as "fpdfview.h", so do not rename
 // despite lack of consistency with other public files.
@@ -774,8 +773,7 @@ typedef struct FPDF_PAGE_WORK_LIMITS_ {
 #define FPDF_PAGE_WORK_IMAGE_BYTES 4
 #define FPDF_PAGE_WORK_PATTERN_PIXELS 5
 #define FPDF_PAGE_WORK_CLIP_PATHS 6
-// A dash pattern that cannot start at its phase, which upstream PDFium cannot
-// draw: it fails a check, or it never ends. Any limit enables this stop.
+// Reserved. No call reports it, because each dash pattern ends.
 #define FPDF_PAGE_WORK_DASHES 7
 
 // Experimental API.

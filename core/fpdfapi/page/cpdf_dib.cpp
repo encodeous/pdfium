@@ -165,10 +165,6 @@ bool CPDF_DIB::Load() {
 }
 
 bool CPDF_DIB::ContinueToLoadMask() {
-  if (color_space_ && std_cs_) {
-    color_space_->EnableStdConversion(true);
-  }
-
   return ContinueInternal();
 }
 
@@ -246,6 +242,8 @@ CPDF_DIB::LoadState CPDF_DIB::StartLoadDIBBase(
     return LoadState::kFail;
   }
 
+  // For this call only: a load that resumes can run on another thread.
+  CPDF_ColorSpace::ScopedStdConversion conversion(std_cs_ && color_space_);
   if (!ContinueToLoadMask()) {
     return LoadState::kFail;
   }
@@ -261,9 +259,6 @@ CPDF_DIB::LoadState CPDF_DIB::StartLoadDIBBase(
 
   DCHECK_EQ(iCreatedDecoder, LoadState::kSuccess);
   DCHECK_EQ(iLoadedMask, LoadState::kSuccess);
-  if (color_space_ && std_cs_) {
-    color_space_->EnableStdConversion(false);
-  }
   return LoadState::kSuccess;
 }
 
@@ -337,10 +332,6 @@ CPDF_DIB::LoadState CPDF_DIB::ContinueLoadDIBBase(PauseIndicatorIface* pPause) {
   }
   if (iContinueStatus == LoadState::kContinue) {
     return LoadState::kContinue;
-  }
-
-  if (color_space_ && std_cs_) {
-    color_space_->EnableStdConversion(false);
   }
   return iContinueStatus;
 }
@@ -921,10 +912,6 @@ CPDF_DIB::LoadState CPDF_DIB::ContinueLoadMaskDIB(PauseIndicatorIface* pPause) {
   LoadState ret = mask_->ContinueLoadDIBBase(pPause);
   if (ret == LoadState::kContinue) {
     return LoadState::kContinue;
-  }
-
-  if (color_space_ && std_cs_) {
-    color_space_->EnableStdConversion(false);
   }
 
   if (ret == LoadState::kFail) {

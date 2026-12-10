@@ -508,7 +508,6 @@ FPDF_EXPORT FPDF_PAGE FPDF_CALLCONV FPDF_LoadPage(FPDF_DOCUMENT document,
 
 static_assert(fxcrt::WorkMeter::kObjects + 1 == FPDF_PAGE_WORK_OBJECTS);
 static_assert(fxcrt::WorkMeter::kClipPaths + 1 == FPDF_PAGE_WORK_CLIP_PATHS);
-static_assert(fxcrt::WorkMeter::kDashes + 1 == FPDF_PAGE_WORK_DASHES);
 
 namespace {
 
