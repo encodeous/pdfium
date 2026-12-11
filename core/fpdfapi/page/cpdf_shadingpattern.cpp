@@ -97,8 +97,13 @@ bool CPDF_ShadingPattern::Load() {
     return false;
   }
 
+  // A shading that fails the check stays not loaded, so that each load fails.
   shading_type_ = ToShadingType(pShadingDict->GetIntegerFor("ShadingType"));
-  return Validate();
+  if (!Validate()) {
+    shading_type_ = kInvalidShading;
+    return false;
+  }
+  return true;
 }
 
 RetainPtr<const CPDF_Object> CPDF_ShadingPattern::GetShadingObject() const {

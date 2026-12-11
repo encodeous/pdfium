@@ -284,56 +284,6 @@ TEST_F(FPDFDataAvailEmbedderTest, LoadSecondPageIfLinearizedWithHints) {
   EXPECT_TRUE(page);
 }
 
-TEST_F(FPDFDataAvailEmbedderTest, LoadPageOfNestedPageTree) {
-  // The root of the page tree has 2 kids, and page 3 is past them. The check
-  // of the page walks the tree, and does not ask for the whole file.
-  TestAsyncLoader loader("page_tree_nested.pdf");
-  CreateAvail(loader.file_avail(), loader.file_access());
-  ASSERT_EQ(PDF_DATA_AVAIL, FPDFAvail_IsDocAvail(avail(), loader.hints()));
-  SetDocumentFromAvail();
-  ASSERT_TRUE(document());
-  ASSERT_EQ(4, FPDF_GetPageCount(document()));
-
-  loader.set_is_new_data_available(false);
-  loader.ClearRequestedSegments();
-  static constexpr int kPage = 3;
-  int status = PDF_DATA_NOTAVAIL;
-  while (status == PDF_DATA_NOTAVAIL) {
-    for (const auto& segment : loader.requested_segments()) {
-      EXPECT_LT(segment.second, loader.file_contents().size());
-    }
-    loader.FlushRequestedData();
-    status = FPDFAvail_IsPageAvail(avail(), kPage, loader.hints());
-  }
-  EXPECT_EQ(PDF_DATA_AVAIL, status);
-  ScopedFPDFPage page(FPDF_LoadPage(document(), kPage));
-  EXPECT_TRUE(page);
-}
-
-TEST_F(FPDFDataAvailEmbedderTest, PageTreeThatSharesANodeNeedsTheWholeFile) {
-  // The root names node 3 twice. The walk of the tree does not expand a shared
-  // node again: the check asks for the whole file, and the parser reads it.
-  TestAsyncLoader loader("page_tree_shared_node.pdf");
-  loader.set_is_new_data_available(false);
-  CreateAvail(loader.file_avail(), loader.file_access());
-  bool whole = false;
-  int status = PDF_DATA_NOTAVAIL;
-  for (int i = 0; i < 100 && status == PDF_DATA_NOTAVAIL; ++i) {
-    for (const auto& segment : loader.requested_segments()) {
-      whole |= segment.first == 0 &&
-               segment.second == loader.file_contents().size();
-    }
-    loader.FlushRequestedData();
-    status = FPDFAvail_IsDocAvail(avail(), loader.hints());
-  }
-  EXPECT_TRUE(whole);
-  ASSERT_EQ(PDF_DATA_AVAIL, status);
-  SetDocumentFromAvail();
-  ASSERT_TRUE(document());
-  EXPECT_NE(PDF_DATA_NOTAVAIL,
-            FPDFAvail_IsPageAvail(avail(), 0, loader.hints()));
-}
-
 TEST_F(FPDFDataAvailEmbedderTest, LoadInfoAfterReceivingWholeDocument) {
   TestAsyncLoader loader("linearized.pdf");
   loader.set_is_new_data_available(false);

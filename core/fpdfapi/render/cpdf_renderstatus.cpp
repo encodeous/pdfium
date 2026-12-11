@@ -936,6 +936,14 @@ bool CPDF_RenderStatus::ProcessType3Text(CPDF_TextObject* textobj,
   if (pdfium::Contains(type3_font_cache_, pType3Font)) {
     return true;
   }
+  // A glyph that a stop at the parse left out loads here. These resources can
+  // differ from those of its parse: a form with no /Resources parsed with
+  // those of its parent form, and an annotation appearance with its own, but
+  // the draw has only the form's own /Resources or the page's. Only such a
+  // glyph of a Type 3 font with no /Resources sees the difference.
+  CPDF_Type3Font::ScopedContentResources type3_resources(
+      pdfium::WrapRetain(const_cast<CPDF_Dictionary*>(
+          form_resource_ ? form_resource_.Get() : page_resource_.Get())));
 
   FX_ARGB fill_argb = GetFillArgbForType3(textobj);
   int fill_alpha = FXARGB_A(fill_argb);

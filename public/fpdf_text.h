@@ -90,32 +90,6 @@ FPDF_EXPORT FPDF_PAGEOBJECT FPDF_CALLCONV
 FPDFText_GetTextObject(FPDF_TEXTPAGE text_page, int index);
 
 // Experimental API.
-// Function: FPDFText_GetCharCode
-//          Get the character code of a character in a page: the code in the
-//          content stream that the character's font draws a glyph for.
-// Parameters:
-//          text_page   -   Handle to a text page information structure.
-//                          Returned by FPDFText_LoadPage function.
-//          index       -   Zero-based index of the character.
-//          char_code   -   Receives the character code.
-// Return value:
-//          True on success. False on error, and for characters that come from
-//          no character code: characters PDFium generated (see
-//          FPDFText_IsGenerated()) and the characters of /ActualText.
-// Comments:
-//          A character code that stands for several Unicode characters, such
-//          as an "fi" ligature, gives one character per Unicode character.
-//          They share the character code, the text object
-//          (FPDFText_GetTextObject()) and the origin, and are one glyph.
-//          FPDFFont_GetGlyphIndex() with the text object's font
-//          (FPDFTextObj_GetFont()) gives the glyph PDFium draws for the code.
-//
-FPDF_EXPORT FPDF_BOOL FPDF_CALLCONV
-FPDFText_GetCharCode(FPDF_TEXTPAGE text_page,
-                     int index,
-                     unsigned int* char_code);
-
-// Experimental API.
 // Function: FPDFText_SetTextOnlyFonts
 //          Load fonts for text extraction only, from now on.
 // Parameters:

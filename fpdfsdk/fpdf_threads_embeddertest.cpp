@@ -20,6 +20,7 @@
 #include "fpdfsdk/cpdfsdk_helpers.h"
 #include "public/cpp/fpdf_scopers.h"
 #include "public/fpdf_annot.h"
+#include "public/fpdf_doc.h"
 #include "public/fpdf_edit.h"
 #include "public/fpdf_formfill.h"
 #include "public/fpdf_sysfontinfo.h"
@@ -158,6 +159,152 @@ class FPDFThreadsEmbedderTest : public EmbedderTest {
       add(color);
     }
     return GenerateMD5Base16(pdfium::as_byte_span(bytes));
+  }
+
+  // Reads each object of `page`, its fonts and its images, its links and
+  // `dests`, as Paperlark reads them under the shared lock. Returns the hash
+  // of what the reads give.
+  static std::string HashReads(FPDF_DOCUMENT document,
+                               FPDF_PAGE page,
+                               const std::vector<FPDF_DEST>& dests) {
+    std::string bytes;
+    auto add = [&bytes](const auto& value) {
+      bytes.append(reinterpret_cast<const char*>(&value), sizeof(value));
+    };
+    auto add_text = [&bytes](auto get) {
+      std::vector<char> buffer(get(nullptr, 0));
+      get(buffer.data(), buffer.size());
+      bytes.append(buffer.begin(), buffer.end());
+    };
+    auto read = [&](auto& self, FPDF_PAGEOBJECT object) -> void {
+      const int type = FPDFPageObj_GetType(object);
+      std::array<float, 4> bounds = {};
+      FS_MATRIX matrix = {};
+      std::array<unsigned int, 8> colors = {};
+      float stroke_width = 0;
+      FPDFPageObj_GetBounds(object, &bounds[0], &bounds[1], &bounds[2],
+                            &bounds[3]);
+      FPDFPageObj_GetMatrix(object, &matrix);
+      FPDFPageObj_GetFillColor(object, &colors[0], &colors[1], &colors[2],
+                               &colors[3]);
+      FPDFPageObj_GetStrokeColor(object, &colors[4], &colors[5], &colors[6],
+                                 &colors[7]);
+      FPDFPageObj_GetStrokeWidth(object, &stroke_width);
+      add(type);
+      add(bounds);
+      add(matrix);
+      add(colors);
+      add(stroke_width);
+      add(FPDFPageObj_GetDashCount(object));
+      for (int i = 0; i < FPDFPath_CountSegments(object); ++i) {
+        FPDF_PATHSEGMENT segment = FPDFPath_GetPathSegment(object, i);
+        float x = 0;
+        float y = 0;
+        FPDFPathSegment_GetPoint(segment, &x, &y);
+        add(x);
+        add(y);
+        add(FPDFPathSegment_GetType(segment));
+        add(FPDFPathSegment_GetClose(segment));
+      }
+      if (type == FPDF_PAGEOBJ_TEXT) {
+        float size = 0;
+        FPDFTextObj_GetFontSize(object, &size);
+        add(size);
+        add(FPDFTextObj_CountCharCodes(object));
+        add(FPDFTextObj_GetTextRenderMode(object));
+        FPDF_FONT font = FPDFTextObj_GetFont(object);
+        add_text([font](char* buffer, size_t length) {
+          return FPDFFont_GetBaseFontName(font, buffer, length);
+        });
+        add(FPDFFont_GetFlags(font));
+        add(FPDFFont_GetWeight(font));
+        add(FPDFFont_GetIsEmbedded(font));
+        std::array<float, 2> metrics = {};
+        FPDFFont_GetAscent(font, size, &metrics[0]);
+        FPDFFont_GetDescent(font, size, &metrics[1]);
+        add(metrics);
+        // The widths and the outlines of a substitute font vary its
+        // multiple master face to the widths of the file.
+        for (uint32_t glyph = 'A'; glyph <= 'z'; ++glyph) {
+          float width = 0;
+          FPDFFont_GetGlyphWidth(font, glyph, size, &width);
+          add(width);
+          FPDF_GLYPHPATH path = FPDFFont_GetGlyphPath(font, glyph, size);
+          for (int i = 0; i < FPDFGlyphPath_CountGlyphSegments(path); ++i) {
+            float x = 0;
+            float y = 0;
+            FPDFPathSegment_GetPoint(FPDFGlyphPath_GetGlyphPathSegment(path, i),
+                                     &x, &y);
+            add(x);
+            add(y);
+          }
+        }
+      }
+      if (type == FPDF_PAGEOBJ_IMAGE) {
+        std::array<unsigned int, 2> size = {};
+        FPDFImageObj_GetImagePixelSize(object, &size[0], &size[1]);
+        add(size);
+        for (int i = 0; i < FPDFImageObj_GetImageFilterCount(object); ++i) {
+          add_text([object, i](char* buffer, unsigned long length) {
+            return FPDFImageObj_GetImageFilter(object, i, buffer, length);
+          });
+        }
+        add_text([object](char* buffer, unsigned long length) {
+          return FPDFImageObj_GetImageDataRaw(object, buffer, length);
+        });
+        ScopedFPDFBitmap bitmap(FPDFImageObj_GetBitmap(object));
+        bytes += bitmap ? HashBitmap(bitmap.get()) : std::string("none");
+      }
+      for (int i = 0; i < FPDFFormObj_CountObjects(object); ++i) {
+        self(self, FPDFFormObj_GetObject(object, i));
+      }
+    };
+    for (int i = 0; i < FPDFPage_CountObjects(page); ++i) {
+      read(read, FPDFPage_GetObject(page, i));
+    }
+    int position = 0;
+    FPDF_LINK link = nullptr;
+    while (FPDFLink_Enumerate(page, &position, &link)) {
+      FS_RECTF rect = {};
+      FPDFLink_GetAnnotRect(link, &rect);
+      add(rect);
+      FPDF_ACTION action = FPDFLink_GetAction(link);
+      add(FPDFAction_GetType(action));
+      add_text([document, action](char* buffer, unsigned long length) {
+        return FPDFAction_GetURIPath(document, action, buffer, length);
+      });
+    }
+    for (FPDF_DEST dest : dests) {
+      std::array<FPDF_BOOL, 3> has = {};
+      std::array<FS_FLOAT, 3> location = {};
+      FPDFDest_GetLocationInPage(dest, &has[0], &has[1], &has[2], &location[0],
+                                 &location[1], &location[2]);
+      unsigned long count = 4;
+      std::array<FS_FLOAT, 4> params = {};
+      add(FPDFDest_GetView(dest, &count, params.data()));
+      add(has);
+      add(location);
+      add(params);
+    }
+    return GenerateMD5Base16(pdfium::as_byte_span(bytes));
+  }
+
+  // Reads the titles and the actions of the outline.
+  static std::string HashOutline(FPDF_DOCUMENT document) {
+    std::string bytes;
+    auto walk = [&](auto& self, FPDF_BOOKMARK parent) -> void {
+      for (FPDF_BOOKMARK item = FPDFBookmark_GetFirstChild(document, parent);
+           item; item = FPDFBookmark_GetNextSibling(document, item)) {
+        std::vector<char> title(FPDFBookmark_GetTitle(item, nullptr, 0));
+        FPDFBookmark_GetTitle(item, title.data(), title.size());
+        bytes.append(title.begin(), title.end());
+        bytes +=
+            std::to_string(FPDFAction_GetType(FPDFBookmark_GetAction(item)));
+        self(self, item);
+      }
+    };
+    walk(walk, nullptr);
+    return bytes;
   }
 
   // Renders all of `page` at its size, with no annotation.
@@ -317,6 +464,27 @@ TEST_F(FPDFThreadsEmbedderTest, LoadPageWithWork) {
 
   UnloadPage(reference);
   UnloadPage(walked);
+}
+
+// A glyph of a Type 3 font with no /Resources loads with the resources of the
+// content that the thread parses, not with those of the content that named the
+// font last, which a parse on another thread can change.
+TEST_F(FPDFThreadsEmbedderTest, Type3GlyphLoadsWithTheResourcesOfItsContent) {
+  ScopedFPDFWork work(FPDFWork_Create());
+  // Page 1 shows the glyph with the right half.
+  ASSERT_TRUE(OpenDocument("type3_page_resources.pdf"));
+  FPDF_PAGE page = LoadPage(1);
+  ASSERT_TRUE(page);
+  const std::string right = RenderWhole(page, work.get());
+  UnloadPage(page);
+  CloseDocument();
+
+  // Page 0 names the font, and its form shows the glyph with its own /S.
+  ASSERT_TRUE(OpenDocument("type3_page_resources.pdf"));
+  page = LoadPage(0);
+  ASSERT_TRUE(page);
+  EXPECT_EQ(right, RenderWhole(page, work.get()));
+  UnloadPage(page);
 }
 
 TEST_F(FPDFThreadsEmbedderTest, PrepareAnnots) {
@@ -734,5 +902,84 @@ TEST_F(FPDFThreadsNoFontInfoEmbedderTest, OneDocumentOnEachThread) {
       thread.join();
     }
     EXPECT_EQ(std::vector<std::string>(hashes.size(), alone), hashes) << file;
+  }
+}
+
+// Threads read the objects, the fonts, the images, the links and the outline
+// of one document at once, under the shared lock, and each read gives what the
+// reads of one thread give. With no font info, a font that a file does not
+// embed reads from the multiple master face. threads_reads.pdf has images of
+// the Flate, RunLength, CCITT and ASCII85 filters, links, an outline and a
+// substitute font. threads.pdf has DCT and JBIG2 images, and jpx_lzw.pdf a JPX
+// image behind an LZW filter.
+TEST_F(FPDFThreadsNoFontInfoEmbedderTest, ReadsAtOnce) {
+  for (const char* file :
+       {"threads_reads.pdf", "threads.pdf", "jpx_lzw.pdf", "bug_601362.pdf"}) {
+    std::vector<FPDF_PAGE> pages;
+    std::vector<FPDF_DEST> dests;
+    // Opens the file. The loads, and the reads of a destination, take the
+    // lock exclusive, so they run before the threads start. Thus the link
+    // list of each page and the top-level items of the outline are read
+    // before the threads, and only the rest starts cold.
+    auto open = [&] {
+      Open(file);
+      for (int i = 0; i < FPDF_GetPageCount(document()); ++i) {
+        pages.push_back(LoadPage(i));
+        ASSERT_TRUE(pages.back()) << file;
+      }
+      for (FPDF_PAGE page : pages) {
+        int position = 0;
+        FPDF_LINK link = nullptr;
+        while (FPDFLink_Enumerate(page, &position, &link)) {
+          if (FPDF_DEST dest = FPDFLink_GetDest(document(), link)) {
+            dests.push_back(dest);
+          }
+        }
+      }
+      for (FPDF_BOOKMARK item = FPDFBookmark_GetFirstChild(document(), nullptr);
+           item; item = FPDFBookmark_GetNextSibling(document(), item)) {
+        if (FPDF_DEST dest = FPDFBookmark_GetDest(document(), item)) {
+          dests.push_back(dest);
+        }
+      }
+    };
+    auto close = [&] {
+      for (FPDF_PAGE page : pages) {
+        UnloadPage(page);
+      }
+      pages.clear();
+      dests.clear();
+      CloseDocument();
+    };
+    auto read_all = [&](int first) {
+      std::vector<std::string> hashes(pages.size() + 1);
+      for (size_t i = 0; i < pages.size(); ++i) {
+        const size_t index = (first + i) % pages.size();
+        hashes[index] = HashReads(document(), pages[index], dests);
+      }
+      hashes.back() = HashOutline(document());
+      return hashes;
+    };
+
+    open();
+    const std::vector<std::string> alone = read_all(0);
+    close();
+    // Each round opens the file again, so that the threads fill the lazy
+    // state of the document and of its fonts at once.
+    for (int round = 0; round < 4; ++round) {
+      open();
+      std::vector<std::vector<std::string>> at_once(kThreads);
+      std::vector<std::thread> threads;
+      for (int i = 0; i < kThreads; ++i) {
+        threads.emplace_back([&, i] { at_once[i] = read_all(i + round); });
+      }
+      for (std::thread& thread : threads) {
+        thread.join();
+      }
+      for (const std::vector<std::string>& hashes : at_once) {
+        EXPECT_EQ(alone, hashes) << file << " round " << round;
+      }
+      close();
+    }
   }
 }

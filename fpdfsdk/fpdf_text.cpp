@@ -101,25 +101,6 @@ FPDFText_SetTextOnlyFonts(FPDF_DOCUMENT document, FPDF_BOOL text_only) {
   }
 }
 
-FPDF_EXPORT FPDF_BOOL FPDF_CALLCONV
-FPDFText_GetCharCode(FPDF_TEXTPAGE text_page,
-                     int index,
-                     unsigned int* char_code) {
-  CPDF_TextPage* textpage = GetTextPageForValidIndex(text_page, index);
-  if (!textpage || !char_code) {
-    return false;
-  }
-
-  const CPDF_TextPage::CharInfo& charinfo = textpage->GetCharInfo(index);
-  if (!charinfo.text_object() ||
-      charinfo.char_code() == CPDF_Font::kInvalidCharCode) {
-    return false;
-  }
-
-  *char_code = charinfo.char_code();
-  return true;
-}
-
 FPDF_EXPORT int FPDF_CALLCONV FPDFText_IsGenerated(FPDF_TEXTPAGE text_page,
                                                    int index) {
   CPDF_TextPage* textpage = GetTextPageForValidIndex(text_page, index);

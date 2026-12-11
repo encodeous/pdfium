@@ -2452,7 +2452,6 @@ TEST_F(FPDFViewEmbedderTest, PageWorkLimits) {
     ASSERT_TRUE(FPDF_SetPageWorkLimits(document(), &cell));
     FPDF_PAGE tiled = LoadPage(6);
     ASSERT_TRUE(tiled);
-    EXPECT_TRUE(FPDFPageObj_HasTilingFillPattern(FPDFPage_GetObject(tiled, 0)));
     // Its render as a bitmap has a meter of its own, which the cell passes.
     EXPECT_FALSE(ScopedFPDFBitmap(FPDFPageObj_GetRenderedFillPattern(
         document(), FPDFPage_GetObject(tiled, 0))));

@@ -179,9 +179,7 @@ int CheckPDFiumCApi() {
     CHK(FPDFFont_GetFamilyName);
     CHK(FPDFFont_GetFlags);
     CHK(FPDFFont_GetFontData);
-    CHK(FPDFFont_GetGlyphIndex);
     CHK(FPDFFont_GetGlyphPath);
-    CHK(FPDFFont_GetGlyphPathByIndex);
     CHK(FPDFFont_GetGlyphWidth);
     CHK(FPDFFont_GetIsEmbedded);
     CHK(FPDFFont_GetItalicAngle);
@@ -236,7 +234,6 @@ int CheckPDFiumCApi() {
     CHK(FPDFPageObj_GetMarkedContentID);
     CHK(FPDFPageObj_GetMatrix);
     CHK(FPDFPageObj_GetRenderedFillPattern);
-    CHK(FPDFPageObj_HasTilingFillPattern);
     CHK(FPDFPageObj_GetRenderedStrokePattern);
     CHK(FPDFPageObj_GetRotatedBounds);
     CHK(FPDFPageObj_GetStrokeColor);
@@ -283,7 +280,6 @@ int CheckPDFiumCApi() {
     CHK(FPDFPath_MoveTo);
     CHK(FPDFPath_SetDrawMode);
     CHK(FPDFTextObj_CountCharCodes);
-    CHK(FPDFTextObj_GetCharCode);
     CHK(FPDFTextObj_GetFont);
     CHK(FPDFTextObj_GetFontSize);
     CHK(FPDFTextObj_GetRenderedBitmap);
@@ -461,7 +457,6 @@ int CheckPDFiumCApi() {
     CHK(FPDFText_GetBoundedText);
     CHK(FPDFText_GetCharAngle);
     CHK(FPDFText_GetCharBox);
-    CHK(FPDFText_GetCharCode);
     CHK(FPDFText_GetCharIndexAtPos);
     CHK(FPDFText_GetCharOrigin);
     CHK(FPDFText_GetFillColor);

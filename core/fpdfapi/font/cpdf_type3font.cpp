@@ -93,6 +93,16 @@ bool CPDF_Type3Font::Load() {
   return true;
 }
 
+CPDF_Type3Font::ScopedContentResources::ScopedContentResources(
+    RetainPtr<CPDF_Dictionary> resources)
+    : resources_(std::move(resources)), previous_(content_resources_) {
+  content_resources_ = resources_.Get();
+}
+
+CPDF_Type3Font::ScopedContentResources::~ScopedContentResources() {
+  content_resources_ = previous_;
+}
+
 void CPDF_Type3Font::CheckType3FontMetrics() {
   FX_RECT bbox;
   int ascent;
@@ -156,7 +166,8 @@ CPDF_Type3Char* CPDF_Type3Font::LoadChar(uint32_t charcode) {
     if (it != cache_map_.end()) {
       return it->second.get();
     }
-    page_resources = page_resources_;
+    page_resources = content_resources_ ? pdfium::WrapRetain(content_resources_)
+                                        : page_resources_;
   }
 
   const char* name = GetAdobeCharName(base_encoding_, char_names_, charcode);

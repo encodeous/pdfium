@@ -1086,36 +1086,6 @@ TEST_F(FPDFTextEmbedderTest, IsGenerated) {
   EXPECT_EQ(-1, FPDFText_IsGenerated(nullptr, 6));
 }
 
-TEST_F(FPDFTextEmbedderTest, GetCharCode) {
-  ASSERT_TRUE(OpenDocument("hello_world.pdf"));
-  ScopedPage page = LoadScopedPage(0);
-  ASSERT_TRUE(page);
-
-  ScopedFPDFTextPage textpage(FPDFText_LoadPage(page.get()));
-  ASSERT_TRUE(textpage);
-
-  // Simple fonts: the code is the byte in the content stream.
-  unsigned int char_code = 0;
-  ASSERT_TRUE(FPDFText_GetCharCode(textpage.get(), 0, &char_code));
-  EXPECT_EQ(static_cast<unsigned int>('H'), char_code);
-  ASSERT_TRUE(FPDFText_GetCharCode(textpage.get(), 6, &char_code));
-  EXPECT_EQ(static_cast<unsigned int>(' '), char_code);
-  ASSERT_TRUE(FPDFText_GetCharCode(textpage.get(), 15, &char_code));
-  EXPECT_EQ(static_cast<unsigned int>('G'), char_code);
-
-  // Generated characters have none.
-  char_code = 7;
-  EXPECT_FALSE(FPDFText_GetCharCode(textpage.get(), 13, &char_code));
-  EXPECT_FALSE(FPDFText_GetCharCode(textpage.get(), 14, &char_code));
-  EXPECT_EQ(7u, char_code);
-
-  EXPECT_FALSE(FPDFText_GetCharCode(textpage.get(), -1, &char_code));
-  EXPECT_FALSE(
-      FPDFText_GetCharCode(textpage.get(), kHelloGoodbyeTextSize, &char_code));
-  EXPECT_FALSE(FPDFText_GetCharCode(nullptr, 0, &char_code));
-  EXPECT_FALSE(FPDFText_GetCharCode(textpage.get(), 0, nullptr));
-}
-
 TEST_F(FPDFTextEmbedderTest, TextOnlyFonts) {
   // Page 0's font is embedded, not symbolic, with /Widths and a /Differences
   // encoding: its text needs no program. Page 1's is symbolic: it does.

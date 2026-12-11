@@ -26,7 +26,7 @@
 //   FPDFPath_CountSegments(), FPDFPath_Get*(), FPDFPathSegment_Get*(),
 //   FPDFClipPath_Count*(), FPDFClipPath_GetPathSegment(),
 //   FPDFFormObj_CountObjects(), FPDFFormObj_GetObject(),
-//   FPDFTextObj_CountCharCodes(), FPDFTextObj_GetCharCode(),
+//   FPDFTextObj_CountCharCodes(),
 //   FPDFTextObj_GetFont(), FPDFTextObj_GetFontSize(),
 //   FPDFTextObj_GetTextRenderMode(), FPDFFont_Get*(), FPDFGlyphPath_*(),
 //   FPDFImageObj_GetBitmap(), FPDFImageObj_GetImageDataRaw(),
@@ -107,11 +107,21 @@
 //   PDFium function.
 // - The FPDF_SYSFONTINFO callbacks run under one lock of the process. The
 //   first substitute font scans the system fonts while other threads wait.
+// - The embedder calls the TimerCallback that FPDF_FORMFILLINFO::FFI_SetTimer()
+//   gives with the lock of the document of the form exclusive, as for a
+//   FORM_*() call. The timers of two documents fire at once. The callback
+//   gets only the ID of the timer, so FFI_SetTimer() returns an ID that no
+//   other live timer of the process has, also a timer of another form.
 // - FPDF_FFLDrawWithWork() can call FPDF_FORMFILLINFO::FFI_OutputSelectedRect()
 //   on its own thread, for a text field with a selection. Two draws can call
 //   it at once.
 // - The opens of two documents can call the handler of
 //   FSDK_SetUnSpObjProcessHandler() at once.
+//
+// With AGG, text draws with the glyphs of FreeType on each platform, whatever
+// the flags of a draw: on Apple, Core Graphics would make the platform font of
+// a font that threads share with no lock. Skia without FPDF_NO_NATIVETEXT draws
+// text of its own, with a typeface that it makes under the lock of the face.
 //
 // FPDF_GetLastError() gives the last error of the thread that asks.
 // FPDF_GetDocumentWork() adds up the work of each thread.

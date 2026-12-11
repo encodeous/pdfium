@@ -159,10 +159,6 @@ class CPDF_DataAvail final : public Observable::ObserverIface {
                      int level);
   bool CheckUnknownPageNode(uint32_t dwPageNo, PageNode* pPageNode);
   bool CheckArrayPageNode(uint32_t dwPageNo, PageNode* pPageNode);
-  // Adds the node of object `obj_num` to the kids of `parent`. A node that the
-  // tree has already sets kError and returns false: a valid tree names each
-  // node once, so the walk never grows past the objects of the file.
-  bool AddPageNodeKid(PageNode* parent, uint32_t obj_num);
   bool CheckPageCount();
   bool IsFirstCheck(uint32_t dwPage);
   void ResetFirstCheck(uint32_t dwPage);
@@ -192,8 +188,6 @@ class CPDF_DataAvail final : public Observable::ObserverIface {
   bool cur_page_dict_load_ok_ = false;
   bool header_avail_ = false;
   PageNode page_node_;
-  // The object numbers of the nodes of `page_node_`, the root included.
-  std::set<uint32_t> page_node_obj_nums_;
   std::set<uint32_t> page_map_check_state_;
   std::set<uint32_t> pages_load_state_;
   std::unique_ptr<CPDF_HintTables> hint_tables_;

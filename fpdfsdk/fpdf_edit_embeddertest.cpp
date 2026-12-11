@@ -3299,102 +3299,25 @@ TEST_F(FPDFEditEmbedderTest, GlyphPaths) {
   EXPECT_EQ(FPDF_SEGMENT_BEZIERTO, FPDFPathSegment_GetType(segment));
 }
 
-TEST_F(FPDFEditEmbedderTest, GlyphPathsByIndex) {
-  EXPECT_FALSE(FPDFFont_GetGlyphPathByIndex(nullptr, 1));
-
-  ASSERT_TRUE(OpenDocument("text_font.pdf"));
-  ScopedPage page = LoadScopedPage(0);
-  ASSERT_TRUE(page);
-  FPDF_PAGEOBJECT text = FPDFPage_GetObject(page.get(), 0);
-  ASSERT_TRUE(text);
-  FPDF_FONT font = FPDFTextObj_GetFont(text);
-  ASSERT_TRUE(font);
-
-  // The character code of an 's' on the page.
-  ScopedFPDFTextPage textpage(FPDFText_LoadPage(page.get()));
-  ASSERT_TRUE(textpage);
-  int index = 0;
-  const int count = FPDFText_CountChars(textpage.get());
-  while (index < count && FPDFText_GetUnicode(textpage.get(), index) != 's') {
-    ++index;
-  }
-  ASSERT_LT(index, count);
-  EXPECT_EQ(text, FPDFText_GetTextObject(textpage.get(), index));
-  unsigned int char_code = 0;
-  ASSERT_TRUE(FPDFText_GetCharCode(textpage.get(), index, &char_code));
-
-  uint32_t glyph = 0;
-  EXPECT_FALSE(FPDFFont_GetGlyphIndex(nullptr, char_code, &glyph));
-  EXPECT_FALSE(FPDFFont_GetGlyphIndex(font, char_code, nullptr));
-  ASSERT_TRUE(FPDFFont_GetGlyphIndex(font, char_code, &glyph));
-  EXPECT_NE(0u, glyph);
-
-  // The same outline as the Unicode lookup's.
-  FPDF_GLYPHPATH by_index = FPDFFont_GetGlyphPathByIndex(font, glyph);
-  ASSERT_TRUE(by_index);
-  FPDF_GLYPHPATH by_unicode = FPDFFont_GetGlyphPath(font, 's', 12.0f);
-  ASSERT_TRUE(by_unicode);
-  const int segments = FPDFGlyphPath_CountGlyphSegments(by_index);
-  ASSERT_GT(segments, 0);
-  ASSERT_EQ(segments, FPDFGlyphPath_CountGlyphSegments(by_unicode));
-  for (int i = 0; i < segments; ++i) {
-    FPDF_PATHSEGMENT a = FPDFGlyphPath_GetGlyphPathSegment(by_index, i);
-    FPDF_PATHSEGMENT b = FPDFGlyphPath_GetGlyphPathSegment(by_unicode, i);
-    ASSERT_TRUE(a);
-    ASSERT_TRUE(b);
-    float ax = 0;
-    float ay = 0;
-    float bx = 0;
-    float by = 0;
-    ASSERT_TRUE(FPDFPathSegment_GetPoint(a, &ax, &ay));
-    ASSERT_TRUE(FPDFPathSegment_GetPoint(b, &bx, &by));
-    EXPECT_FLOAT_EQ(bx, ax);
-    EXPECT_FLOAT_EQ(by, ay);
-    EXPECT_EQ(FPDFPathSegment_GetType(b), FPDFPathSegment_GetType(a));
-  }
-
-  // A glyph index past the font's glyphs.
-  EXPECT_FALSE(FPDFFont_GetGlyphPathByIndex(font, 0xffffff));
-}
-
 TEST_F(FPDFEditEmbedderTest, TextObjectCharCodes) {
   EXPECT_EQ(-1, FPDFTextObj_CountCharCodes(nullptr));
 
   ASSERT_TRUE(OpenDocument("hello_world.pdf"));
   ScopedPage page = LoadScopedPage(0);
   ASSERT_TRUE(page);
-  ScopedFPDFTextPage textpage(FPDFText_LoadPage(page.get()));
-  ASSERT_TRUE(textpage);
 
   // "Hello, world!", then "Goodbye, world!".
   FPDF_PAGEOBJECT text = FPDFPage_GetObject(page.get(), 0);
   ASSERT_TRUE(text);
-  ASSERT_EQ(13, FPDFTextObj_CountCharCodes(text));
-  FS_MATRIX matrix;
-  ASSERT_TRUE(FPDFPageObj_GetMatrix(text, &matrix));
-  for (int i = 0; i < 13; ++i) {
-    unsigned int char_code = 0;
-    float x = 0;
-    float y = 0;
-    ASSERT_TRUE(FPDFTextObj_GetCharCode(text, i, &char_code, &x, &y));
-    EXPECT_EQ(FPDFText_GetUnicode(textpage.get(), i), char_code);
-    // The text page's origin for the same glyph.
-    double page_x = 0;
-    double page_y = 0;
-    ASSERT_TRUE(FPDFText_GetCharOrigin(textpage.get(), i, &page_x, &page_y));
-    EXPECT_NEAR(page_x, matrix.a * x + matrix.c * y + matrix.e, 0.01);
-    EXPECT_NEAR(page_y, matrix.b * x + matrix.d * y + matrix.f, 0.01);
-  }
+  EXPECT_EQ(13, FPDFTextObj_CountCharCodes(text));
+}
 
-  unsigned int char_code = 0;
-  float x = 0;
-  float y = 0;
-  EXPECT_FALSE(FPDFTextObj_GetCharCode(text, -1, &char_code, &x, &y));
-  EXPECT_FALSE(FPDFTextObj_GetCharCode(text, 13, &char_code, &x, &y));
-  EXPECT_FALSE(FPDFTextObj_GetCharCode(text, 0, nullptr, &x, &y));
-  EXPECT_FALSE(FPDFTextObj_GetCharCode(text, 0, &char_code, nullptr, &y));
-  EXPECT_FALSE(FPDFTextObj_GetCharCode(text, 0, &char_code, &x, nullptr));
-  EXPECT_FALSE(FPDFTextObj_GetCharCode(nullptr, 0, &char_code, &x, &y));
+TEST_F(FPDFEditEmbedderTest, ShadingThatIsNotValidNeverLoads) {
+  // The page paints a shading that is not valid twice, and holds neither.
+  ASSERT_TRUE(OpenDocument("shading_invalid_twice.pdf"));
+  ScopedPage page = LoadScopedPage(0);
+  ASSERT_TRUE(page);
+  EXPECT_EQ(0, FPDFPage_CountObjects(page.get()));
 }
 
 TEST_F(FPDFEditEmbedderTest, FormGetObjects) {

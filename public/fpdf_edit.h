@@ -1222,16 +1222,6 @@ FPDF_EXPORT FPDF_BITMAP FPDF_CALLCONV
 FPDFPageObj_GetRenderedFillPattern(FPDF_DOCUMENT document,
                                    FPDF_PAGEOBJECT page_object);
 
-// Experimental API.
-// Get whether the fill of |page_object| is a tiling pattern, with no render
-// of the pattern.
-//
-//   page_object - handle to a page object.
-//
-// Returns TRUE if the fill is a tiling pattern.
-FPDF_EXPORT FPDF_BOOL FPDF_CALLCONV
-FPDFPageObj_HasTilingFillPattern(FPDF_PAGEOBJECT page_object);
-
 // Get number of segments inside |path|.
 //
 //   path - handle to a path.
@@ -1606,32 +1596,6 @@ FPDF_EXPORT int FPDF_CALLCONV
 FPDFTextObj_CountCharCodes(FPDF_PAGEOBJECT text_object);
 
 // Experimental API.
-// Get a character code of a text object and the origin of its glyph.
-//
-// text_object - the handle to the text object.
-// index       - the index of the code, from 0 to
-//               FPDFTextObj_CountCharCodes() - 1.
-// char_code   - pointer where the character code will be stored.
-// x, y        - pointers where the glyph's origin will be stored, in the
-//               text object's space: the matrix FPDFPageObj_GetMatrix()
-//               returns maps it to the page. The glyph's outline in em units
-//               (FPDFFont_GetGlyphIndex(), FPDFFont_GetGlyphPathByIndex()),
-//               scaled by the font size (FPDFTextObj_GetFontSize()), goes
-//               there.
-//
-// These are the glyphs as the content stream shows them and PDFium draws
-// them, also where /ActualText replaces the characters of a text page
-// (FPDFText_LoadPage()), as Core Text writes its ligatures.
-//
-// Returns TRUE on success; the outputs unmodified on failure.
-FPDF_EXPORT FPDF_BOOL FPDF_CALLCONV
-FPDFTextObj_GetCharCode(FPDF_PAGEOBJECT text_object,
-                        int index,
-                        unsigned int* char_code,
-                        float* x,
-                        float* y);
-
-// Experimental API.
 // Get the base name of a font.
 //
 // font   - the handle to the font object.
@@ -1787,39 +1751,6 @@ FPDF_EXPORT FPDF_BOOL FPDF_CALLCONV FPDFFont_GetGlyphWidth(FPDF_FONT font,
 FPDF_EXPORT FPDF_GLYPHPATH FPDF_CALLCONV FPDFFont_GetGlyphPath(FPDF_FONT font,
                                                                uint32_t glyph,
                                                                float font_size);
-
-// Experimental API.
-// Get the glyph index that a font draws for a character code.
-//
-// font       - the handle to the font object.
-// char_code  - the character code, e.g. from FPDFText_GetCharCode().
-// glyph      - pointer where the glyph index will be stored.
-//
-// The glyph index identifies the outline that FPDFFont_GetGlyphPathByIndex()
-// returns, also for glyphs that FPDFFont_GetGlyphPath() can't find from a
-// Unicode value: ligatures, and glyphs of subset fonts whose Unicode doesn't
-// map back to their character code.
-//
-// Returns TRUE on success; |glyph| unmodified on failure. Fails for Type 3
-// fonts, and when PDFium draws the code with a glyph that its index alone
-// doesn't describe: a glyph of a fallback font, or of a substitute font that
-// PDFium scales or varies to the width in the PDF.
-FPDF_EXPORT FPDF_BOOL FPDF_CALLCONV FPDFFont_GetGlyphIndex(FPDF_FONT font,
-                                                           uint32_t char_code,
-                                                           uint32_t* glyph);
-
-// Experimental API.
-// Get the glyphpath of a font glyph by its glyph index.
-//
-// font       - the handle to the font object.
-// glyph      - the glyph index, e.g. from FPDFFont_GetGlyphIndex().
-//
-// The path is in em units (a font size of 1), like FPDFFont_GetGlyphPath()'s.
-//
-// Returns the handle to the glyph path, or NULL on failure or for a glyph
-// without an outline. The font owns it.
-FPDF_EXPORT FPDF_GLYPHPATH FPDF_CALLCONV
-FPDFFont_GetGlyphPathByIndex(FPDF_FONT font, uint32_t glyph);
 
 // Experimental API.
 // Get number of segments inside glyphpath.

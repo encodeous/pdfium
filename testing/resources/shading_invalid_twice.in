@@ -1,0 +1,42 @@
+{{header}}
+{{object 1 0}} <<
+  /Type /Catalog
+  /Pages 2 0 R
+>>
+endobj
+{{object 2 0}} <<
+  /Type /Pages
+  /Count 1
+  /Kids [3 0 R]
+>>
+endobj
+% The page paints one shading twice. The shading is not valid: a mesh
+% shading that is a dictionary, not a stream.
+{{object 3 0}} <<
+  /Type /Page
+  /Parent 2 0 R
+  /MediaBox [0 0 200 200]
+  /Contents 4 0 R
+  /Resources << /Shading << /Sh 5 0 R >> >>
+>>
+endobj
+{{object 4 0}} <<
+  {{streamlen}}
+>>
+stream
+/Sh sh /Sh sh
+endstream
+endobj
+{{object 5 0}} <<
+  /ShadingType 4
+  /ColorSpace /DeviceRGB
+  /BitsPerCoordinate 8
+  /BitsPerComponent 8
+  /BitsPerFlag 8
+  /Decode [0 200 0 200 0 1 0 1 0 1]
+>>
+endobj
+{{xref}}
+{{trailer}}
+{{startxref}}
+%%EOF

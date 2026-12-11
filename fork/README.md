@@ -29,12 +29,8 @@ The changes, squashed into one commit on top of upstream at each roll (its messa
 5. **Reuse a full-size image decode whatever the bitmap's size.** Upstream decodes an image again on every render
    into a bitmap larger than the image (high-resolution tiles); 1.41× faster transparency tiles, same
    pixels. With a unit test, `CPDFPageImageCacheTest.FullSizeDecodeIsReusedForLargerBitmaps`.
-6. **Expose character codes and glyph indices, and glyph paths by index**: `FPDFText_GetCharCode`,
-   `FPDFTextObj_CountCharCodes`, `FPDFTextObj_GetCharCode`, `FPDFFont_GetGlyphIndex` and
-   `FPDFFont_GetGlyphPathByIndex`, so text can be redrawn as vectors from the glyphs PDFium draws, also ligatures
-   and subset CJK glyphs that `FPDFFont_GetGlyphPath`'s Unicode lookup misses. With embedder tests,
-   `FPDFTextEmbedderTest.GetCharCode`, `FPDFEditEmbedderTest.GlyphPathsByIndex` and
-   `FPDFEditEmbedderTest.TextObjectCharCodes`.
+6. **Count the glyphs of a text object**: `FPDFTextObj_CountCharCodes` gives one character code for each glyph
+   that the object shows. With the embedder test `FPDFEditEmbedderTest.TextObjectCharCodes`.
 7. **Let fonts no page uses go, and share embedded font programs between fonts.** Upstream keeps every font a
    document has loaded until it closes, each with its own copy of the font program (and on Apple a Core Graphics
    font): a book whose pages each have their own font dictionaries for the same programs grew 4.8 GB in 300 pages.
@@ -78,12 +74,17 @@ The changes, squashed into one commit on top of upstream at each roll (its messa
    `FPDF_PAGE_WORK_DASHES` (7) stays reserved, and no call reports it. With the embedder tests
    `FPDFViewEmbedderTest.PageWorkLimits` and `PageWorkLimitsLeaveNoPartOfAResult` (`page_work_limits.in`,
    `page_work_reuse.in`).
-11. **Map Type 1 glyph names through FreeType on Apple too.** Upstream makes a Core Graphics font for each Type 1 font
-   on Apple, and maps its glyph names with it. Text drawn with `FPDF_RENDER_NO_NATIVETEXT` never uses
+11. **Map Type 1 glyph names and draw text through FreeType on Apple too.** Upstream makes a Core Graphics font for
+   each Type 1 font on Apple, and maps its glyph names with it. Text drawn with `FPDF_RENDER_NO_NATIVETEXT` never uses
    that font, and `CPDF_Type1Font::LoadGlyphMap` now maps the names through FreeType as on the other platforms;
    Apple then picks fallback fonts as Linux does. On an M4, a 300-page file with its own Type 1 font dictionaries on
    each page loads its pages and their text 27-32 % faster (1,800 Core Graphics fonts not made), and a 214-page pdfTeX
    paper 13-18 % faster.
+   With AGG, text draws with the glyphs of FreeType on Apple, whatever the flags of a draw:
+   `CFX_AggDeviceDriver::DrawDeviceText()` returns false. Core Graphics made the platform font of a font on its first draw with no lock, and the documents
+   and threads share the fonts of the font manager. The bitmaps that a render makes for a transparency group, a soft
+   mask, a tiling pattern or a Type 3 glyph are devices of their own, so no flag of one draw reached them all. Skia
+   without `FPDF_NO_NATIVETEXT` draws text of its own, with a typeface that it makes under the lock of the face.
 12. **Let several threads share one document.** The reference counts of objects and strings are atomic, and so are
    the lock counts of dictionaries and arrays, which each const iteration changes. The globals that hold the state of
    one call are thread-local: the last error, the depth of the syntax parser and of Type 3 char loads, the flags of a
@@ -107,7 +108,13 @@ The changes, squashed into one commit on top of upstream at each roll (its messa
    and the first insert wins. A purged font dies after the unlock.
    The shared lazy state of patterns, PostScript functions, Type 3 glyph caches, transfer functions and JBIG2
    symbol dictionaries is set in a constructor or under a lock. A PostScript function runs each call on a stack of
-   its own.
+   its own. A shading that fails its check stays not loaded, so a second use of it fails too, as the first does.
+   A Type 3 font with no `/Resources` loads a glyph with the resources of the content that the thread parses or
+   draws (`CPDF_Type3Font::ScopedContentResources`), not with those of the content that named the font last on any
+   thread. The PDF specification names the resources of the page, and upstream used those of the content that named
+   the font. This rule keeps a font that a form names, whose glyphs need the resources of the form, and is the same
+   on each thread. A glyph width of a substitute font puts back the design of the multiple master face that it varies.
+   The map of the timers of the forms has a lock, and each live timer of the process has its own ID.
    lcms2 reads the time with `gmtime_r()` (`HAVE_GMTIME_R` in `third_party/BUILD.gn`), and `cmsD50_xyY()` returns a
    constant (`third_party/lcms/src/src/cmswtpnt.c`), so threads share it with no race.
    A render with a work (`FPDF_RenderPageBitmapWithWork()`) keeps its state and its meter in the call, not in the
@@ -120,7 +127,7 @@ The changes, squashed into one commit on top of upstream at each roll (its messa
    image. The cache keeps the decode of one draw context for each image, and a draw in another context decodes
    alone. A huge decode stays only while a draw uses it, so the draws in flight share one copy.
    `FPDF_LoadPageWithWork()` loads a page that a walk of the page tree found before, with a work, and writes
-   nothing. The walk stays in the calls under the exclusive lock, and reads the tree only as far as the page.
+   nothing. A cancel of the load leaves no page error. The walk stays in the calls under the exclusive lock, and reads the tree only as far as the page.
    `FPDFText_LoadUnrotatedPage()` loads the text of a page as if it had no `/Rotate`, with a work, and writes
    nothing.
    `FPDFPage_PrepareAnnots()` builds the annotation list of a page, with its appearances, under the exclusive lock
@@ -137,14 +144,10 @@ The changes, squashed into one commit on top of upstream at each roll (its messa
    and compares the next render with the render of a document that no cancel cut. A third test renders two documents
    of one file while the pages of one of them close and load again, and then that document closes. A fourth test opens
    a document of one file on each thread with no font info, so that the documents share a multiple master face.
-13. **Check a page of a nested page tree without the whole file.** The check of a page (`FPDFAvail_IsPageAvail`) of
-   a file that is not linearized walks the page tree. Upstream fails the walk for each page whose index is at least
-   the count of the kids of a node, so it asks for the whole file for most pages of a book. The walk now counts the
-   pages of each kid, and fails only when the whole tree does not hold the page. A tree that names a node twice, or
-   that passes the depth limit, fails the walk too, so the walk never grows past the objects of the file. A failed
-   walk asks for the whole file, as upstream does. With the embedder tests
-   `FPDFDataAvailEmbedderTest.LoadPageOfNestedPageTree` (`page_tree_nested.in`) and
-   `PageTreeThatSharesANodeNeedsTheWholeFile` (`page_tree_shared_node.in`).
+   A fifth test reads the objects, the fonts, the images of each filter, the links and the outline of one document
+   on 8 threads, with no font info, and compares them with the reads of one thread (`threads_reads.in`). Each
+   round of the threads reads a document that no thread read before, so the threads fill its lazy state at once,
+   except the link lists and the top-level outline items, which the reads of the destinations fill first.
 
 ## Building
 
@@ -167,8 +170,8 @@ file rebuilds in seconds. The script refuses to run unless `PDFIUM_BUILD_HERE=1`
 
 gn args (all platforms): `is_debug=false is_component_build=false pdf_is_standalone=true pdf_enable_v8=false
 pdf_enable_xfa=false pdf_use_partition_alloc=false clang_use_chrome_plugins=false treat_warnings_as_errors=false
-symbol_level=0 use_lld=false`, so AGG rendering with Core Graphics glyphs and no V8, XFA or Skia, as pdfium-binaries
-builds it. Plus `mac_deployment_target="13.0"`, or for iOS `ios_deployment_target="17.0"`,
+symbol_level=0 use_lld=false`, so AGG rendering and no V8, XFA or Skia, as pdfium-binaries builds it. Plus
+`mac_deployment_target="13.0"`, or for iOS `ios_deployment_target="17.0"`,
 `target_environment="device"|"simulator"`, `ios_enable_code_signing=false` and `use_blink=true` (libjpeg_turbo's
 BUILD.gn asserts it on iOS; nothing from Blink is built). `use_lld=false` uses Xcode's linker: the branch's lld
 can't read the macOS/iOS 27 SDK stubs.

@@ -1,0 +1,54 @@
+%PDF-1.7
+% ò¤ô
+1 0 obj <<
+  /Type /Catalog
+  /Pages 2 0 R
+>>
+endobj
+2 0 obj <<
+  /Type /Pages
+  /Count 1
+  /Kids [3 0 R]
+>>
+endobj
+% The page paints one shading twice. The shading is not valid: a mesh
+% shading that is a dictionary, not a stream.
+3 0 obj <<
+  /Type /Page
+  /Parent 2 0 R
+  /MediaBox [0 0 200 200]
+  /Contents 4 0 R
+  /Resources << /Shading << /Sh 5 0 R >> >>
+>>
+endobj
+4 0 obj <<
+  /Length 13
+>>
+stream
+/Sh sh /Sh sh
+endstream
+endobj
+5 0 obj <<
+  /ShadingType 4
+  /ColorSpace /DeviceRGB
+  /BitsPerCoordinate 8
+  /BitsPerComponent 8
+  /BitsPerFlag 8
+  /Decode [0 200 0 200 0 1 0 1 0 1]
+>>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000015 00000 n 
+0000000068 00000 n 
+0000000247 00000 n 
+0000000386 00000 n 
+0000000451 00000 n 
+trailer <<
+  /Root 1 0 R
+  /Size 6
+>>
+startxref
+612
+%%EOF

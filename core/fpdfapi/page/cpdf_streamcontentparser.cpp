@@ -1667,6 +1667,7 @@ uint32_t CPDF_StreamContentParser::Parse(
     uint32_t max_cost,
     const std::vector<uint32_t>& stream_start_offsets) {
   DCHECK_LT(start_offset, pData.size());
+  CPDF_Type3Font::ScopedContentResources type3_resources(resources_);
 
   // Parsing will be done from within |pDataStart|.
   pdfium::span<const uint8_t> pDataStart = pData.subspan(start_offset);

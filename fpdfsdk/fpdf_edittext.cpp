@@ -39,7 +39,6 @@
 #include "core/fxcrt/utf16.h"
 #include "core/fxge/cfx_fontmgr.h"
 #include "core/fxge/cfx_renderdevice.h"
-#include "core/fxge/cfx_substfont.h"
 #include "core/fxge/dib/cfx_dibitmap.h"
 #include "core/fxge/fx_font.h"
 #include "core/fxge/text_char_pos.h"
@@ -712,41 +711,6 @@ FPDFTextObj_CountCharCodes(FPDF_PAGEOBJECT text_object) {
   return fxcrt::CollectionSize<int>(pTextObj->GetCharCodes());
 }
 
-FPDF_EXPORT FPDF_BOOL FPDF_CALLCONV
-FPDFTextObj_GetCharCode(FPDF_PAGEOBJECT text_object,
-                        int index,
-                        unsigned int* char_code,
-                        float* x,
-                        float* y) {
-  CPDF_TextObject* pTextObj = CPDFTextObjectFromFPDFPageObject(text_object);
-  if (!pTextObj || !char_code || !x || !y || index < 0 ||
-      static_cast<size_t>(index) >= pTextObj->GetCharCodes().size()) {
-    return false;
-  }
-
-  const uint32_t code = pTextObj->GetCharCodes()[index];
-  RetainPtr<CPDF_Font> pFont = pTextObj->GetFont();
-  if (code == CPDF_Font::kInvalidCharCode || !pFont) {
-    return false;
-  }
-
-  // Where rendering draws the glyph (CPDF_TextRenderer), vertical writing
-  // included.
-  const float position = pTextObj->GetCharPositions()[index];
-  std::vector<TextCharPos> pos =
-      pFont->GetCharPosList(pdfium::span_from_ref(code),
-                            pdfium::span_from_ref(position),
-                            pTextObj->GetFontSize());
-  if (pos.empty()) {
-    return false;
-  }
-
-  *char_code = code;
-  *x = pos[0].origin_.x;
-  *y = pos[0].origin_.y;
-  return true;
-}
-
 FPDF_EXPORT size_t FPDF_CALLCONV FPDFFont_GetBaseFontName(FPDF_FONT font,
                                                           char* buffer,
                                                           size_t length) {
@@ -914,52 +878,6 @@ FPDFFont_GetGlyphPath(FPDF_FONT font, uint32_t glyph, float font_size) {
       pCfxFont->LoadGlyphPath(pos[0].glyph_index_, pos[0].font_char_width_);
 
   return FPDFGlyphPathFromCFXPath(pPath);
-}
-
-FPDF_EXPORT FPDF_BOOL FPDF_CALLCONV FPDFFont_GetGlyphIndex(FPDF_FONT font,
-                                                           uint32_t char_code,
-                                                           uint32_t* glyph) {
-  auto* pFont = CPDFFontFromFPDFFont(font);
-  if (!pFont || !glyph || pFont->IsType3Font() ||
-      char_code == CPDF_Font::kInvalidCharCode) {
-    return false;
-  }
-
-  // The glyph that rendering draws for the code (CPDF_TextRenderer).
-  static constexpr float kCharCodePosition = 0;
-  std::vector<TextCharPos> pos = pFont->GetCharPosList(
-      pdfium::span_from_ref(char_code),
-      pdfium::span_from_ref(kCharCodePosition), 1.0f);
-  if (pos.empty() || pos[0].fallback_font_position_ != -1 ||
-      pos[0].glyph_adjust_) {
-    return false;
-  }
-
-  // A substitute generic font varies the glyph with the width in the PDF.
-  const CFX_SubstFont* subst = pFont->GetFont()->GetSubstFont();
-  if (pos[0].font_char_width_ && subst && subst->IsBuiltInGenericFont()) {
-    return false;
-  }
-
-  *glyph = pos[0].glyph_index_;
-  return true;
-}
-
-FPDF_EXPORT FPDF_GLYPHPATH FPDF_CALLCONV
-FPDFFont_GetGlyphPathByIndex(FPDF_FONT font, uint32_t glyph) {
-  auto* pFont = CPDFFontFromFPDFFont(font);
-  if (!pFont || pFont->IsType3Font()) {
-    return nullptr;
-  }
-
-  CFX_Font* pCfxFont = pFont->GetFont();
-  RetainPtr<CFX_Face> face = pCfxFont->GetFace();
-  if (!face || face->GetGlyphCount() <= 0 ||
-      glyph >= static_cast<uint32_t>(face->GetGlyphCount())) {
-    return nullptr;
-  }
-
-  return FPDFGlyphPathFromCFXPath(pCfxFont->LoadGlyphPath(glyph, 0));
 }
 
 FPDF_EXPORT int FPDF_CALLCONV

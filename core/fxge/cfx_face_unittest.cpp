@@ -75,3 +75,31 @@ TEST(CFXFaceTest, BuiltInGenericFontScaling) {
 #endif  // defined(PDF_ENABLE_FREETYPE)
 }
 #endif  // defined(PDF_ENABLE_FONTATIONS)
+
+#if defined(PDF_ENABLE_FREETYPE)
+TEST(CFXFaceTest, GlyphWidthPutsBackTheDesign) {
+#if defined(PDF_ENABLE_FONTATIONS)
+  if (CFX_GEModule::IsFontations()) {
+    GTEST_SKIP() << "Not a FreeType-based renderer";
+  }
+#endif  // defined(PDF_ENABLE_FONTATIONS)
+
+  auto stream =
+      pdfium::MakeRetain<CFX_ReadOnlySpanStream>(kFoxitSansMMFontData);
+  auto face = CFX_Face::New(nullptr, stream, 0);
+  ASSERT_TRUE(face);
+  EXPECT_TRUE(face->SelectCharMap(fxge::FontEncoding::kAdobeCustom));
+  const int gid_x = face->GetCharIndex(120);
+
+  // A width that varies the multiple master face to the width of the PDF
+  // leaves the design of the face as it found it.
+  const int width = face->GetGlyphWidth(gid_x, /*dest_width=*/0,
+                                        /*weight=*/0, /*subst_font=*/nullptr);
+  CFX_SubstFont subst_font;
+  subst_font.SetIsBuiltInGenericFont();
+  EXPECT_NE(width,
+            face->GetGlyphWidth(gid_x, width * 2, /*weight=*/700, &subst_font));
+  EXPECT_EQ(width, face->GetGlyphWidth(gid_x, /*dest_width=*/0, /*weight=*/0,
+                                       /*subst_font=*/nullptr));
+}
+#endif  // defined(PDF_ENABLE_FREETYPE)

@@ -303,20 +303,6 @@ FPDF_BITMAP GetRenderedPattern(FPDF_DOCUMENT document,
 
 }  // namespace
 
-FPDF_EXPORT FPDF_BOOL FPDF_CALLCONV
-FPDFPageObj_HasTilingFillPattern(FPDF_PAGEOBJECT page_object) {
-  CPDF_PageObject* object = CPDFPageObjectFromFPDFPageObject(page_object);
-  if (!object) {
-    return false;
-  }
-  const CPDF_Color* color = object->color_state().GetFillColor();
-  if (!color || !color->IsPattern()) {
-    return false;
-  }
-  RetainPtr<CPDF_Pattern> pattern = color->GetPattern();
-  return pattern && pattern->AsTilingPattern();
-}
-
 FPDF_EXPORT FPDF_DOCUMENT FPDF_CALLCONV FPDF_CreateNewDocument() {
   auto doc =
       std::make_unique<CPDF_Document>(std::make_unique<CPDF_DocRenderData>(),

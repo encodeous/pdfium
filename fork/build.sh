@@ -72,7 +72,7 @@ GCLIENT
   log "DEPS synced for $(git -C $SRC rev-parse --short HEAD)"
 }
 
-# gn args: pdfium-binaries' release configuration (AGG rendering with Core Graphics glyphs; no V8, XFA or Skia),
+# gn args: pdfium-binaries' release configuration (AGG rendering; no V8, XFA or Skia),
 # plus the platform's.
 args_for() {
   local p=$1

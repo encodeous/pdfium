@@ -1443,13 +1443,14 @@ int CFX_Face::GetGlyphWidth(uint32_t glyph_index,
   }
 #endif  // defined(PDF_ENABLE_FONTATIONS)
 #if defined(PDF_ENABLE_FREETYPE)
-  if (subst_font && subst_font->IsBuiltInGenericFont()) {
-    AdjustVariationParams(glyph_index, dest_width, weight);
-  }
-
   FT_FaceRec* rec = GetRec();
   if (!rec) {
     return 0;
+  }
+  const bool vary = subst_font && subst_font->IsBuiltInGenericFont();
+  ScopedFaceVariation variation(vary ? rec : nullptr);
+  if (vary) {
+    AdjustVariationParams(glyph_index, dest_width, weight);
   }
   int err = FT_Load_Glyph(
       rec, glyph_index, FT_LOAD_NO_SCALE | FT_LOAD_IGNORE_GLOBAL_ADVANCE_WIDTH);

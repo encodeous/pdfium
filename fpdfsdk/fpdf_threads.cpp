@@ -54,6 +54,9 @@ FPDF_LoadPageWithWork(FPDF_DOCUMENT document, int page_index, FPDF_WORK work) {
     fxcrt::WorkMeter::Scope scope(meter);
     dict = doc->GetFoundPageDictionary(page_index);
   }
+  if (meter->cancelled()) {
+    return nullptr;
+  }
   // A page that no walk found, or whose /Type a load writes, loads under the
   // exclusive lock.
   if (!CPDF_Page::IsValidPageDict(dict)) {
