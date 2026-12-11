@@ -177,6 +177,7 @@ CPDF_Document::CPDF_Document(std::unique_ptr<RenderDataIface> pRenderData,
                              std::unique_ptr<PageDataIface> pPageData)
     : doc_render_(std::move(pRenderData)),
       doc_page_(std::move(pPageData)),
+      codec_context_(std::make_unique<JBig2_DocumentContext>()),
       stock_font_clearer_(doc_page_.get()) {
   doc_render_->SetDocument(this);
   doc_page_->SetDocument(this);
@@ -197,6 +198,9 @@ bool CPDF_Document::IsValidPageObject(const CPDF_Object* obj) {
 }
 
 RetainPtr<CPDF_Object> CPDF_Document::ParseIndirectObject(uint32_t objnum) {
+  // The document keeps what it parses, so its own meter counts it, also for a
+  // page.
+  fxcrt::WorkMeter::Scope work(&work_);
   return parser_ ? parser_->ParseIndirectObject(objnum) : nullptr;
 }
 
@@ -364,18 +368,20 @@ bool CPDF_Document::IsPageLoaded(int iPage) const {
   return !!page_list_[iPage];
 }
 
+RetainPtr<CPDF_Dictionary> CPDF_Document::GetFoundPageDictionary(int iPage) {
+  if (!fxcrt::IndexInBounds(page_list_, iPage) || !page_list_[iPage]) {
+    return nullptr;
+  }
+  return ToDictionary(GetOrParseIndirectObject(page_list_[iPage]));
+}
+
 RetainPtr<const CPDF_Dictionary> CPDF_Document::GetPageDictionary(int iPage) {
   if (!fxcrt::IndexInBounds(page_list_, iPage)) {
     return nullptr;
   }
 
-  const uint32_t objnum = page_list_[iPage];
-  if (objnum) {
-    RetainPtr<CPDF_Dictionary> result =
-        ToDictionary(GetOrParseIndirectObject(objnum));
-    if (result) {
-      return result;
-    }
+  if (RetainPtr<CPDF_Dictionary> result = GetFoundPageDictionary(iPage)) {
+    return result;
   }
 
   RetainPtr<CPDF_Dictionary> pPages = GetMutablePagesDict();
@@ -403,9 +409,6 @@ void CPDF_Document::SetPageObjNum(int iPage, uint32_t objNum) {
 }
 
 JBig2_DocumentContext* CPDF_Document::GetOrCreateCodecContext() {
-  if (!codec_context_) {
-    codec_context_ = std::make_unique<JBig2_DocumentContext>();
-  }
   return codec_context_.get();
 }
 
@@ -606,6 +609,7 @@ bool CPDF_Document::InsertNewPage(int iPage,
 }
 
 RetainPtr<CPDF_Dictionary> CPDF_Document::GetInfo() {
+  std::lock_guard<std::mutex> lock(info_lock_);
   if (info_dict_) {
     return info_dict_;
   }

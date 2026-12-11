@@ -471,6 +471,29 @@ class ScopedFaceTransform {
  private:
   UnownedPtr<FT_FaceRec> const rec_;
 };
+
+// Puts back the design of a multiple master face, which
+// AdjustVariationParams() sets for one glyph, so that each user of a shared
+// face measures at the same design. A null `rec` does nothing.
+class ScopedFaceVariation {
+ public:
+  explicit ScopedFaceVariation(FT_FaceRec* rec) : rec_(rec) {
+    if (rec_ && FT_Get_MM_WeightVector(rec_, &count_, weights_.data())) {
+      count_ = 0;
+    }
+  }
+
+  ~ScopedFaceVariation() {
+    if (rec_ && count_) {
+      FT_Set_MM_WeightVector(rec_, count_, weights_.data());
+    }
+  }
+
+ private:
+  UnownedPtr<FT_FaceRec> const rec_;
+  FT_UInt count_ = T1_MAX_MM_DESIGNS;
+  std::array<FT_Fixed, T1_MAX_MM_DESIGNS> weights_;
+};
 #endif  // defined(PDF_ENABLE_FREETYPE)
 
 #if defined(PDF_ENABLE_FONTATIONS)
@@ -561,6 +584,7 @@ RetainPtr<CFX_Face> CFX_Face::New(RetainPtr<Retainable> cache_entry,
   if (CFX_GEModule::IsFreetype()) {
     CFX_FontMgr* font_mgr = CFX_GEModule::Get()->GetFontMgr();
     FT_FaceRec* face_rec = nullptr;
+    std::lock_guard<std::mutex> ft_lock(FreeTypeLibraryLock());
     if (FT_New_Memory_Face(font_mgr->GetFTLibrary(), data.data(),
                            pdfium::checked_cast<FT_Long>(data.size()),
                            pdfium::checked_cast<FT_Long>(face_index),
@@ -623,6 +647,7 @@ bool CFX_Face::HasGlyphNames() const {
   }
 #endif  // defined(PDF_ENABLE_FONTATIONS)
 #if defined(PDF_ENABLE_FREETYPE)
+  std::scoped_lock lock(lock_);
   return !!(GetRec()->face_flags & FT_FACE_FLAG_GLYPH_NAMES);
 #endif  // defined(PDF_ENABLE_FREETYPE)
   NOTREACHED();
@@ -635,6 +660,7 @@ bool CFX_Face::IsTtOt() const {
   }
 #endif  // defined(PDF_ENABLE_FONTATIONS)
 #if defined(PDF_ENABLE_FREETYPE)
+  std::scoped_lock lock(lock_);
   const FT_FaceRec* rec = GetRec();
   return rec && (rec->face_flags & FT_FACE_FLAG_SFNT);
 #endif  // defined(PDF_ENABLE_FREETYPE)
@@ -669,6 +695,7 @@ bool CFX_Face::IsTricky() const {
   }
 #endif  // defined(PDF_ENABLE_FONTATIONS)
 #if defined(PDF_ENABLE_FREETYPE)
+  std::scoped_lock lock(lock_);
   return !!(GetRec()->face_flags & FT_FACE_FLAG_TRICKY);
 #endif  // defined(PDF_ENABLE_FREETYPE)
   NOTREACHED();
@@ -692,6 +719,7 @@ bool CFX_Face::IsFixedWidth() const {
   }
 #endif  // defined(PDF_ENABLE_FONTATIONS)
 #if defined(PDF_ENABLE_FREETYPE)
+  std::scoped_lock lock(lock_);
   return !!(GetRec()->face_flags & FT_FACE_FLAG_FIXED_WIDTH);
 #endif  // defined(PDF_ENABLE_FREETYPE)
   NOTREACHED();
@@ -705,6 +733,7 @@ bool CFX_Face::IsScalable() const {
   }
 #endif  // defined(PDF_ENABLE_FONTATIONS)
 #if defined(PDF_ENABLE_FREETYPE)
+  std::scoped_lock lock(lock_);
   return !!(GetRec()->face_flags & FT_FACE_FLAG_SCALABLE);
 #endif  // defined(PDF_ENABLE_FREETYPE)
   NOTREACHED();
@@ -834,6 +863,7 @@ pdfium::span<const uint8_t> CFX_Face::GetData() const {
 }
 
 size_t CFX_Face::GetSfntTable(uint32_t table, pdfium::span<uint8_t> buffer) {
+  std::scoped_lock lock(lock_);
 #if defined(PDF_ENABLE_FONTATIONS)
   if (CFX_GEModule::IsFontations()) {
     return skrifa_font_->font->get_sfnt_table(table,
@@ -989,6 +1019,7 @@ std::unique_ptr<CFX_GlyphBitmap> CFX_Face::RenderGlyph(
     int dest_width,
     FontAntiAliasingMode anti_alias,
     const CFX_SubstFont* subst_font) {
+  std::scoped_lock lock(lock_);
 #if defined(PDF_ENABLE_FONTATIONS)
   if (CFX_GEModule::IsFontations()) {
     if (!skrifa_font_ || !skrifa_font_->font->is_ok()) {
@@ -1190,6 +1221,8 @@ std::unique_ptr<CFX_GlyphBitmap> CFX_Face::RenderGlyph(
   ft_matrix.xy = matrix.c / 64 * 65536;
   ft_matrix.yx = matrix.b / 64 * 65536;
   ft_matrix.yy = matrix.d / 64 * 65536;
+  ScopedFaceVariation variation(
+      subst_font && subst_font->IsBuiltInGenericFont() ? rec : nullptr);
   if (subst_font) {
     int skew = subst_font->GetEffectiveSkew(is_cid_font);
     if (skew) {
@@ -1238,8 +1271,6 @@ std::unique_ptr<CFX_GlyphBitmap> CFX_Face::RenderGlyph(
   if (embolden_level > 0) {
     FT_Outline_Embolden(&glyph->outline, embolden_level);
   }
-  CFX_FontMgr* font_mgr = CFX_GEModule::Get()->GetFontMgr();
-  FT_Library_SetLcdFilter(font_mgr->GetFTLibrary(), FT_LCD_FILTER_DEFAULT);
   error =
       FT_Render_Glyph(glyph, FtRenderModeFromFontAntiAliasingMode(anti_alias));
   if (error) {
@@ -1285,6 +1316,7 @@ std::unique_ptr<CFX_Path> CFX_Face::LoadGlyphPath(
     int dest_width,
     bool is_vertical,
     const CFX_SubstFont* subst_font) {
+  std::scoped_lock lock(lock_);
 #if defined(PDF_ENABLE_FONTATIONS)
   if (CFX_GEModule::IsFontations()) {
     if (skrifa_font_ && skrifa_font_->font->is_ok()) {
@@ -1315,6 +1347,8 @@ std::unique_ptr<CFX_Path> CFX_Face::LoadGlyphPath(
   FT_FaceRec* rec = GetRec();
   FT_Set_Pixel_Sizes(rec, 0, 64);
   FT_Matrix ft_matrix = {65536, 0, 0, 65536};
+  ScopedFaceVariation variation(
+      subst_font && subst_font->IsBuiltInGenericFont() ? rec : nullptr);
   if (subst_font) {
     int skew = subst_font->GetSkew();
     if (skew) {
@@ -1395,6 +1429,7 @@ int CFX_Face::GetGlyphWidth(uint32_t glyph_index,
                             int dest_width,
                             int weight,
                             const CFX_SubstFont* subst_font) {
+  std::scoped_lock lock(lock_);
 #if defined(PDF_ENABLE_FONTATIONS)
   if (CFX_GEModule::IsFontations()) {
     if (subst_font && subst_font->IsBuiltInGenericFont() && dest_width > 0) {
@@ -1408,13 +1443,14 @@ int CFX_Face::GetGlyphWidth(uint32_t glyph_index,
   }
 #endif  // defined(PDF_ENABLE_FONTATIONS)
 #if defined(PDF_ENABLE_FREETYPE)
-  if (subst_font && subst_font->IsBuiltInGenericFont()) {
-    AdjustVariationParams(glyph_index, dest_width, weight);
-  }
-
   FT_FaceRec* rec = GetRec();
   if (!rec) {
     return 0;
+  }
+  const bool vary = subst_font && subst_font->IsBuiltInGenericFont();
+  ScopedFaceVariation variation(vary ? rec : nullptr);
+  if (vary) {
+    AdjustVariationParams(glyph_index, dest_width, weight);
   }
   int err = FT_Load_Glyph(
       rec, glyph_index, FT_LOAD_NO_SCALE | FT_LOAD_IGNORE_GLOBAL_ADVANCE_WIDTH);
@@ -1434,6 +1470,7 @@ int CFX_Face::GetGlyphWidth(uint32_t glyph_index,
 }
 
 ByteString CFX_Face::GetGlyphName(uint32_t glyph_index) {
+  std::scoped_lock lock(lock_);
 #if defined(PDF_ENABLE_FONTATIONS)
   if (CFX_GEModule::IsFontations()) {
     rust::String skrifa_result = skrifa_font_->font->glyph_name(glyph_index);
@@ -1453,6 +1490,7 @@ ByteString CFX_Face::GetGlyphName(uint32_t glyph_index) {
 }
 
 int CFX_Face::GetCharIndex(uint32_t code) {
+  std::scoped_lock lock(lock_);
 #if defined(PDF_ENABLE_FONTATIONS)
   if (CFX_GEModule::IsFontations()) {
     const bool unicode_or_none =
@@ -1498,6 +1536,7 @@ int CFX_Face::GetCharIndex(uint32_t code) {
 }
 
 int CFX_Face::GetNameIndex(const char* name) {
+  std::scoped_lock lock(lock_);
 #if defined(PDF_ENABLE_FONTATIONS)
   if (CFX_GEModule::IsFontations()) {
     return static_cast<int>(skrifa_font_->font->name_index(name));
@@ -1513,6 +1552,7 @@ int CFX_Face::GetNameIndex(const char* name) {
 }
 
 int CFX_Face::LoadGlyph(uint32_t glyph_index, bool scale) {
+  std::scoped_lock lock(lock_);
 #if defined(PDF_ENABLE_FONTATIONS)
   if (CFX_GEModule::IsFontations()) {
     return skrifa_font_->font->has_outline(glyph_index) ? 0 : -1;
@@ -1532,6 +1572,7 @@ int CFX_Face::LoadGlyph(uint32_t glyph_index, bool scale) {
 }
 
 ByteString CFX_Face::GetPostscriptName() {
+  std::scoped_lock lock(lock_);
 #if defined(PDF_ENABLE_FONTATIONS)
   if (CFX_GEModule::IsFontations()) {
     rust::Str skrifa_result = skrifa_font_->font->postscript_name();
@@ -1561,6 +1602,7 @@ CFX_Size CFX_Face::GetPixelSize() const {
 }
 
 std::optional<FX_RECT> CFX_Face::GetFontGlyphBBox(uint32_t glyph_index) {
+  std::scoped_lock lock(lock_);
 #if defined(PDF_ENABLE_FONTATIONS)
   if (CFX_GEModule::IsFontations()) {
     if (!skrifa_font_->font->has_outline(glyph_index)) {
@@ -1582,6 +1624,9 @@ std::optional<FX_RECT> CFX_Face::GetFontGlyphBBox(uint32_t glyph_index) {
     }
 
     error = LoadGlyph(glyph_index, /*scale=*/true);
+    // Put back the size that the other calls expect.
+    CFX_Size pixelSize = GetPixelSize();
+    FT_Set_Pixel_Sizes(GetRec(), 64, 64);
     if (error) {
       return std::nullopt;
     }
@@ -1594,7 +1639,6 @@ std::optional<FX_RECT> CFX_Face::GetFontGlyphBBox(uint32_t glyph_index) {
 
     FT_BBox cbox;
     FT_Glyph_Get_CBox(glyph, FT_GLYPH_BBOX_PIXELS, &cbox);
-    CFX_Size pixelSize = GetPixelSize();
     FX_RECT result =
         ScaledFXRectFromFTPos(cbox.xMin, cbox.yMax, cbox.xMax, cbox.yMin,
                               pixelSize.width, pixelSize.height);
@@ -1618,6 +1662,7 @@ std::optional<FX_RECT> CFX_Face::GetFontGlyphBBox(uint32_t glyph_index) {
 }
 
 FX_RECT CFX_Face::GetCharBBox(uint32_t code, int glyph_index) {
+  std::scoped_lock lock(lock_);
   FX_RECT rect;
 #if defined(PDF_ENABLE_FONTATIONS)
   if (CFX_GEModule::IsFontations()) {
@@ -1713,6 +1758,7 @@ FX_RECT CFX_Face::GetGlyphBBox(uint32_t glyph_index) const {
 
 std::vector<CharCodeAndIndex> CFX_Face::GetCharCodesAndIndices(
     char32_t max_char) {
+  std::scoped_lock lock(lock_);
 #if defined(PDF_ENABLE_FONTATIONS)
   if (CFX_GEModule::IsFontations()) {
     auto skrifa_result =
@@ -1879,6 +1925,7 @@ pdfium::span<const FT_CharMap> CFX_Face::GetCharMaps() const {
 #endif  // defined(PDF_ENABLE_FREETYPE)
 
 void CFX_Face::SetCharMap(CharMap map) {
+  std::scoped_lock lock(lock_);
 #if defined(PDF_ENABLE_FONTATIONS)
   if (CFX_GEModule::IsFontations()) {
     if (map) {
@@ -1901,6 +1948,7 @@ void CFX_Face::SetCharMap(CharMap map) {
 }
 
 void CFX_Face::SetCharMapByIndex(size_t index) {
+  std::scoped_lock lock(lock_);
   CHECK_LT(index, GetCharMapCount());
 
 #if defined(PDF_ENABLE_FONTATIONS)
@@ -1918,6 +1966,7 @@ void CFX_Face::SetCharMapByIndex(size_t index) {
 }
 
 bool CFX_Face::SelectCharMap(fxge::FontEncoding encoding) {
+  std::scoped_lock lock(lock_);
 #if defined(PDF_ENABLE_FONTATIONS)
   if (CFX_GEModule::IsFontations()) {
     if (IsPostScriptFont()) {
@@ -2025,6 +2074,7 @@ CFX_Face::CFX_Face(RetainPtr<Retainable> cache_entry,
 
 #if defined(PDF_USE_SKIA)
 SkTypeface* CFX_Face::GetOrCreateSkTypeface() {
+  std::scoped_lock lock(lock_);
   if (!skia_typeface_) {
     skia_typeface_ =
         CFX_GEModule::Get()->GetFontMgr()->MakeSkTypeface(GetData());
@@ -2033,7 +2083,13 @@ SkTypeface* CFX_Face::GetOrCreateSkTypeface() {
 }
 #endif  // defined(PDF_USE_SKIA)
 
-CFX_Face::~CFX_Face() = default;
+CFX_Face::~CFX_Face() {
+  // The font mapper looks up its faces under this lock.
+  if (cache_entry_) {
+    std::scoped_lock lock(CFX_FontMapper::CacheLock());
+    NotifyObservers();
+  }
+}
 
 #if defined(PDF_ENABLE_FREETYPE)
 void CFX_Face::AdjustVariationParams(int glyph_index,

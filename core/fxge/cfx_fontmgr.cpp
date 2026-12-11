@@ -92,11 +92,21 @@ CFX_FontMgr::CFX_FontMgr([[maybe_unused]] FontBackend backend)
 
 CFX_FontMgr::~CFX_FontMgr() = default;
 
+// static
+std::mutex& CFX_FontMgr::GlyphCacheLock() {
+  static std::mutex* lock = new std::mutex;
+  return *lock;
+}
+
 RetainPtr<CFX_GlyphCache> CFX_FontMgr::GetGlyphCache(const CFX_Font* font) {
   RetainPtr<CFX_Face> face = font->GetFace();
+  std::lock_guard<std::mutex> lock(GlyphCacheLock());
   auto it = glyph_cache_map_.find(face.Get());
-  if (it != glyph_cache_map_.end() && it->second) {
-    return pdfium::WrapRetain(it->second.Get());
+  if (it != glyph_cache_map_.end()) {
+    // A cache that is dying has no references left, and is not taken.
+    if (auto cache = RetainPtr<CFX_GlyphCache>::TryRetain(it->second.Get())) {
+      return cache;
+    }
   }
   auto new_cache = pdfium::MakeRetain<CFX_GlyphCache>(face);
   glyph_cache_map_[face.Get()].Reset(new_cache.Get());

@@ -45,6 +45,7 @@
 #include "core/fxcrt/span_util.h"
 #include "core/fxcrt/stl_util.h"
 #include "core/fxcrt/unowned_ptr.h"
+#include "core/fxcrt/work_meter.h"
 #include "core/fxge/dib/cfx_dibitmap.h"
 #include "fpdfsdk/cpdfsdk_helpers.h"
 #include "public/fpdf_formfill.h"
@@ -211,7 +212,11 @@ FPDF_BITMAP RenderTilingPatternToBitmap(CPDF_Pattern* pattern,
     return nullptr;
   }
   const FX_RECT rect = tiling_pattern->bbox().GetOuterRect();
-  if (rect.IsEmpty() || !rect.Valid()) {
+  // The cell and the result are bitmaps of 4 bytes for each pixel.
+  if (rect.IsEmpty() || !rect.Valid() ||
+      !fxcrt::WorkMeter::Count(fxcrt::WorkMeter::kImageBytes,
+                               uint64_t{static_cast<uint32_t>(rect.Width())} *
+                                   static_cast<uint32_t>(rect.Height()) * 8)) {
     return nullptr;
   }
 
@@ -288,6 +293,10 @@ FPDF_BITMAP GetRenderedPattern(FPDF_DOCUMENT document,
     return nullptr;
   }
 
+  // The call parses and draws on its own, under a meter of its own.
+  fxcrt::WorkMeter work;
+  work.Reset(doc->page_work_limits());
+  fxcrt::WorkMeter::Scope scope(&work);
   return RenderTilingPatternToBitmap(pattern.Get(), doc, object,
                                      use_stroke_color);
 }

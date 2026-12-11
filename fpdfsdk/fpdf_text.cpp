@@ -15,6 +15,7 @@
 #include "core/fpdfapi/font/cpdf_font.h"
 #include "core/fpdfapi/page/cpdf_page.h"
 #include "core/fpdfapi/page/cpdf_textobject.h"
+#include "core/fpdfapi/parser/cpdf_document.h"
 #include "core/fpdfdoc/cpdf_viewerpreferences.h"
 #include "core/fpdftext/cpdf_linkextract.h"
 #include "core/fpdftext/cpdf_textpage.h"
@@ -25,6 +26,7 @@
 #include "core/fxcrt/span.h"
 #include "core/fxcrt/span_util.h"
 #include "core/fxcrt/stl_util.h"
+#include "core/fxcrt/work_meter.h"
 #include "fpdfsdk/cpdfsdk_helpers.h"
 
 namespace {
@@ -46,6 +48,10 @@ FPDF_EXPORT FPDF_TEXTPAGE FPDF_CALLCONV FPDFText_LoadPage(FPDF_PAGE page) {
     return nullptr;
   }
 
+  // The text page loads the glyphs of Type 3 fonts, under a meter of its own.
+  fxcrt::WorkMeter work;
+  work.Reset(pPDFPage->GetDocument()->page_work_limits());
+  fxcrt::WorkMeter::Scope scope(&work);
   CPDF_ViewerPreferences viewRef(pPDFPage->GetDocument());
   auto textpage =
       std::make_unique<CPDF_TextPage>(pPDFPage, viewRef.IsDirectionR2L());
@@ -85,6 +91,14 @@ FPDFText_GetTextObject(FPDF_TEXTPAGE text_page, int index) {
 
   return FPDFPageObjectFromCPDFPageObject(
       textpage->GetCharInfo(index).text_object());
+}
+
+FPDF_EXPORT void FPDF_CALLCONV
+FPDFText_SetTextOnlyFonts(FPDF_DOCUMENT document, FPDF_BOOL text_only) {
+  CPDF_Document* doc = CPDFDocumentFromFPDFDocument(document);
+  if (doc) {
+    doc->SetTextOnlyFonts(!!text_only);
+  }
 }
 
 FPDF_EXPORT int FPDF_CALLCONV FPDFText_IsGenerated(FPDF_TEXTPAGE text_page,

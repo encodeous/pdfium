@@ -13,12 +13,16 @@
 #include <vector>
 
 #include "build/build_config.h"
+#include "core/fpdfapi/font/cpdf_font.h"
+#include "core/fpdfapi/page/cpdf_docpagedata.h"
 #include "core/fpdfapi/parser/cpdf_document.h"
 #include "core/fxge/cfx_gemodule.h"
 #include "fpdfsdk/cpdfsdk_helpers.h"
 #include "fpdfsdk/fpdf_view_c_api_test.h"
 #include "public/cpp/fpdf_scopers.h"
 #include "public/fpdf_doc.h"
+#include "public/fpdf_edit.h"
+#include "public/fpdf_progressive.h"
 #include "public/fpdfview.h"
 #include "testing/embedder_test.h"
 #include "testing/embedder_test_constants.h"
@@ -2264,4 +2268,261 @@ TEST_F(FPDFViewEmbedderTest, RenderImageToDisplayList) {
             display_list.find("StartDIBits size=[109,88] bpp=24"));
   EXPECT_NE(std::string::npos,
             display_list.find("StartDIBits size=[92,68] bpp=1"));
+}
+
+namespace {
+
+// The font of page `page`'s first object, a text object.
+const CPDF_Font* FirstTextFont(FPDF_PAGE page) {
+  FPDF_PAGEOBJECT text = FPDFPage_GetObject(page, 0);
+  return text ? CPDFFontFromFPDFFont(FPDFTextObj_GetFont(text)) : nullptr;
+}
+
+}  // namespace
+
+// Each page has its own font dictionary for the same embedded font program:
+// the fonts share the document's one decoded copy of it, and closing the
+// pages lets the fonts and the program go (with no budget for unused fonts),
+// after which the pages draw as before.
+TEST_F(FPDFViewEmbedderTest, ClosingPagesReleasesTheirFonts) {
+  ASSERT_TRUE(OpenDocument("shared_font_program.pdf"));
+  CPDF_DocPageData* page_data =
+      CPDF_DocPageData::FromDocument(CPDFDocumentFromFPDFDocument(document()));
+  page_data->SetUnusedFontBudgetForTesting(0);
+
+  std::string hashes[2];
+  {
+    FPDF_PAGE page0 = LoadPage(0);
+    FPDF_PAGE page1 = LoadPage(1);
+    ASSERT_TRUE(page0);
+    ASSERT_TRUE(page1);
+    const CPDF_Font* font0 = FirstTextFont(page0);
+    const CPDF_Font* font1 = FirstTextFont(page1);
+    ASSERT_TRUE(font0);
+    ASSERT_TRUE(font1);
+    EXPECT_NE(font0, font1);
+    EXPECT_EQ(2u, page_data->GetFontCountForTesting());
+    EXPECT_EQ(1u, page_data->GetFontFileCountForTesting());
+    // One copy of the program, not one per font.
+    ASSERT_FALSE(font0->GetFont()->GetFontSpan().empty());
+    EXPECT_EQ(font0->GetFont()->GetFontSpan().data(),
+              font1->GetFont()->GetFontSpan().data());
+
+    ScopedFPDFBitmap bitmap0 = RenderLoadedPage(page0);
+    ScopedFPDFBitmap bitmap1 = RenderLoadedPage(page1);
+    hashes[0] = HashBitmap(bitmap0.get());
+    hashes[1] = HashBitmap(bitmap1.get());
+
+    UnloadPage(page0);
+    // Page 1 still uses its font, and the program.
+    EXPECT_EQ(1u, page_data->GetFontCountForTesting());
+    EXPECT_EQ(1u, page_data->GetFontFileCountForTesting());
+    UnloadPage(page1);
+    EXPECT_EQ(0u, page_data->GetFontCountForTesting());
+    EXPECT_EQ(0u, page_data->GetFontFileCountForTesting());
+  }
+
+  for (int i = 0; i < 2; ++i) {
+    FPDF_PAGE page = LoadPage(i);
+    ASSERT_TRUE(page);
+    ScopedFPDFBitmap bitmap = RenderLoadedPage(page);
+    EXPECT_EQ(hashes[i], HashBitmap(bitmap.get()));
+    UnloadPage(page);
+  }
+  EXPECT_EQ(0u, page_data->GetFontCountForTesting());
+}
+
+// With the default budget, a font no page uses stays loaded for the next page
+// that asks for it.
+TEST_F(FPDFViewEmbedderTest, RecentlyUsedFontsStayWithinTheBudget) {
+  ASSERT_TRUE(OpenDocument("shared_font_program.pdf"));
+  CPDF_DocPageData* page_data =
+      CPDF_DocPageData::FromDocument(CPDFDocumentFromFPDFDocument(document()));
+  FPDF_PAGE page = LoadPage(0);
+  ASSERT_TRUE(page);
+  const CPDF_Font* font = FirstTextFont(page);
+  ASSERT_TRUE(font);
+  UnloadPage(page);
+  EXPECT_EQ(1u, page_data->GetFontCountForTesting());
+
+  page = LoadPage(0);
+  ASSERT_TRUE(page);
+  EXPECT_EQ(font, FirstTextFont(page));
+  UnloadPage(page);
+}
+
+// Each page of page_work_limits.pdf passes one work limit, at its load or at
+// its render, and stops there. Within the limits, and with no limit, the pages
+// load and draw in full, and page 0 draws the same pixels.
+TEST_F(FPDFViewEmbedderTest, PageWorkLimits) {
+  ASSERT_TRUE(OpenDocument("page_work_limits.pdf"));
+  // Limits that each page stays within.
+  const FPDF_PAGE_WORK_LIMITS kWithin = {1, 1000, 1000, 100000, 1000, 1000000,
+                                         1000};
+  // AGG counts each dash as a point, and Skia does not.
+#if defined(PDF_USE_SKIA)
+  const int dashes = CFX_GEModule::IsSkiaRenderer() ? FPDF_PAGE_WORK_NONE
+                                                    : FPDF_PAGE_WORK_POINTS;
+#else
+  const int dashes = FPDF_PAGE_WORK_POINTS;
+#endif  // defined(PDF_USE_SKIA)
+  struct Case {
+    unsigned long long FPDF_PAGE_WORK_LIMITS::* limit;
+    unsigned long long value;
+    int at_load;
+    int at_render;
+  };
+  const Case kCases[] = {
+      {nullptr, 0, FPDF_PAGE_WORK_NONE, FPDF_PAGE_WORK_NONE},
+      {&FPDF_PAGE_WORK_LIMITS::objects, 100, FPDF_PAGE_WORK_OBJECTS,
+       FPDF_PAGE_WORK_OBJECTS},
+      {&FPDF_PAGE_WORK_LIMITS::points, 50, FPDF_PAGE_WORK_POINTS,
+       FPDF_PAGE_WORK_POINTS},
+      {&FPDF_PAGE_WORK_LIMITS::stream_bytes, 16, FPDF_PAGE_WORK_STREAM_BYTES,
+       FPDF_PAGE_WORK_STREAM_BYTES},
+      {&FPDF_PAGE_WORK_LIMITS::clip_paths, 100, FPDF_PAGE_WORK_CLIP_PATHS,
+       FPDF_PAGE_WORK_CLIP_PATHS},
+      {&FPDF_PAGE_WORK_LIMITS::image_bytes, 32, FPDF_PAGE_WORK_NONE,
+       FPDF_PAGE_WORK_IMAGE_BYTES},
+      {&FPDF_PAGE_WORK_LIMITS::pattern_pixels, 1000, FPDF_PAGE_WORK_NONE,
+       FPDF_PAGE_WORK_PATTERN_PIXELS},
+      // Upstream fails a check on the first of these pages, and never ends the
+      // others. The 1,067 dashes of the second pass the points of kWithin.
+      {nullptr, 0, FPDF_PAGE_WORK_NONE, FPDF_PAGE_WORK_NONE},
+      {nullptr, 0, FPDF_PAGE_WORK_NONE, dashes},
+      {nullptr, 0, FPDF_PAGE_WORK_NONE, FPDF_PAGE_WORK_NONE},
+      // A scale that overflows: the stroke draws, and fails no check.
+      {nullptr, 0, FPDF_PAGE_WORK_NONE, FPDF_PAGE_WORK_NONE},
+      // Saved states and nested marks count as objects, and dash arrays as
+      // points.
+      {nullptr, 0, FPDF_PAGE_WORK_OBJECTS, FPDF_PAGE_WORK_OBJECTS},
+      {nullptr, 0, FPDF_PAGE_WORK_OBJECTS, FPDF_PAGE_WORK_OBJECTS},
+      {nullptr, 0, FPDF_PAGE_WORK_POINTS, FPDF_PAGE_WORK_POINTS},
+      // Upstream never ends these dashes.
+      {nullptr, 0, FPDF_PAGE_WORK_NONE, FPDF_PAGE_WORK_NONE},
+  };
+  ASSERT_EQ(static_cast<int>(std::size(kCases)),
+            FPDF_GetPageCount(document()));
+  std::string hashes[2];
+  for (int i = 0; i < static_cast<int>(std::size(kCases)); ++i) {
+    const Case& c = kCases[i];
+    FPDF_PAGE_WORK_LIMITS limits = kWithin;
+    // The last pages have no limit of their own to pass, so they skip pass 1.
+    for (int pass = 0; pass < 3; ++pass) {
+      if (pass == 1 && !c.limit) {
+        continue;
+      }
+      // Pass 0 within the limits, pass 1 past one, pass 2 with no limit.
+      if (pass == 1 && c.limit) {
+        limits.*(c.limit) = c.value;
+      }
+      ASSERT_TRUE(
+          FPDF_SetPageWorkLimits(document(), pass == 2 ? nullptr : &limits));
+      FPDF_PAGE page = LoadPage(i);
+      ASSERT_TRUE(page);
+      if (i == 0 && pass == 0) {
+        // The document counts what it keeps: the objects that it parsed.
+        FPDF_PAGE_WORK_LIMITS kept = {1};
+        ASSERT_TRUE(FPDF_GetDocumentWork(document(), &kept));
+        EXPECT_GT(kept.objects, 0u);
+        kept.version = 2;
+        EXPECT_FALSE(FPDF_GetDocumentWork(document(), &kept));
+      }
+      const bool past = pass == 1 || (pass == 0 && !c.limit);
+      EXPECT_EQ(past ? c.at_load : FPDF_PAGE_WORK_NONE,
+                FPDFPage_GetWorkLimitExceeded(page))
+          << i << " " << pass;
+      // The render with no form: FPDF_FFLDraw() is a render of its own.
+      ScopedFPDFBitmap bitmap = RenderPageWithFlags(page, nullptr, 0);
+      EXPECT_EQ(past ? c.at_render : FPDF_PAGE_WORK_NONE,
+                FPDFPage_GetWorkLimitExceeded(page))
+          << i << " " << pass;
+      if (i == 0 && pass != 1) {
+        hashes[pass / 2] = HashBitmap(bitmap.get());
+      }
+      UnloadPage(page);
+    }
+  }
+  EXPECT_EQ(hashes[0], hashes[1]);
+
+  // The fill of page 6 is a tiling pattern, and the call renders nothing.
+  {
+    FPDF_PAGE_WORK_LIMITS cell = kWithin;
+    cell.image_bytes = 4;
+    ASSERT_TRUE(FPDF_SetPageWorkLimits(document(), &cell));
+    FPDF_PAGE tiled = LoadPage(6);
+    ASSERT_TRUE(tiled);
+    // Its render as a bitmap has a meter of its own, which the cell passes.
+    EXPECT_FALSE(ScopedFPDFBitmap(FPDFPageObj_GetRenderedFillPattern(
+        document(), FPDFPage_GetObject(tiled, 0))));
+    UnloadPage(tiled);
+  }
+
+  // With no limit on the page, the default checks each count alone. It never
+  // ends the 1,067 dashes of the one segment of page 8, which pass its points.
+  {
+    ASSERT_TRUE(FPDF_SetPageWorkLimits(document(), nullptr));
+    FPDF_PAGE dashed = LoadPage(8);
+    ASSERT_TRUE(dashed);
+    const std::string full = HashBitmap(RenderLoadedPage(dashed).get());
+    ASSERT_TRUE(FPDF_SetDefaultWorkLimits(&kWithin));
+    EXPECT_EQ(full, HashBitmap(RenderLoadedPage(dashed).get()));
+    ASSERT_TRUE(FPDF_SetDefaultWorkLimits(nullptr));
+    UnloadPage(dashed);
+  }
+
+  // A progressive render counts its start and each step together.
+  FPDF_PAGE_WORK_LIMITS images = kWithin;
+  images.image_bytes = 32;
+  ASSERT_TRUE(FPDF_SetPageWorkLimits(document(), &images));
+  FPDF_PAGE page = LoadPage(5);
+  ASSERT_TRUE(page);
+  ScopedFPDFBitmap bitmap(FPDFBitmap_Create(200, 200, 0));
+  IFSDK_PAUSE pause = {1, [](IFSDK_PAUSE*) -> FPDF_BOOL { return true; },
+                       nullptr};
+  int status =
+      FPDF_RenderPageBitmap_Start(bitmap.get(), page, 0, 0, 200, 200, 0, 0,
+                                  &pause);
+  while (status == FPDF_RENDER_TOBECONTINUED) {
+    status = FPDF_RenderPage_Continue(page, &pause);
+  }
+  FPDF_RenderPage_Close(page);
+  EXPECT_EQ(FPDF_PAGE_WORK_IMAGE_BYTES, FPDFPage_GetWorkLimitExceeded(page));
+  UnloadPage(page);
+
+  FPDF_PAGE_WORK_LIMITS version2 = kWithin;
+  version2.version = 2;
+  EXPECT_FALSE(FPDF_SetPageWorkLimits(document(), &version2));
+}
+
+// A load that a limit stops leaves nothing of its work in the caches of the
+// document. Page 0 stops at its 60 characters, before the Type 3 font loads
+// its glyph. With no limit, both pages then draw as they draw in a document
+// that never stopped.
+TEST_F(FPDFViewEmbedderTest, PageWorkLimitsLeaveNoPartOfAResult) {
+  std::string fresh[2];
+  {
+    ASSERT_TRUE(OpenDocument("page_work_reuse.pdf"));
+    for (int i = 0; i < 2; ++i) {
+      FPDF_PAGE page = LoadPage(i);
+      ASSERT_TRUE(page);
+      fresh[i] = HashBitmap(RenderLoadedPage(page).get());
+      UnloadPage(page);
+    }
+    CloseDocument();
+  }
+  ASSERT_TRUE(OpenDocument("page_work_reuse.pdf"));
+  FPDF_PAGE_WORK_LIMITS limits = {1, 0, 50, 0, 0, 0, 0};
+  ASSERT_TRUE(FPDF_SetPageWorkLimits(document(), &limits));
+  FPDF_PAGE page = LoadPage(0);
+  ASSERT_TRUE(page);
+  EXPECT_EQ(FPDF_PAGE_WORK_POINTS, FPDFPage_GetWorkLimitExceeded(page));
+  UnloadPage(page);
+  ASSERT_TRUE(FPDF_SetPageWorkLimits(document(), nullptr));
+  for (int i : {1, 0}) {
+    page = LoadPage(i);
+    ASSERT_TRUE(page);
+    EXPECT_EQ(fresh[i], HashBitmap(RenderLoadedPage(page).get())) << i;
+    UnloadPage(page);
+  }
 }

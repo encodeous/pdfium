@@ -45,6 +45,12 @@ class CPDF_StreamAcc final : public Retainable {
 
   int GetLength1ForTest() const;
 
+  // Whether the data is the accessor's own (decoded, or read from the file)
+  // rather than the stream's in-memory data.
+  bool is_owned() const {
+    return std::holds_alternative<DataVector<uint8_t>>(data_);
+  }
+
  private:
   explicit CPDF_StreamAcc(RetainPtr<const CPDF_Stream> pStream);
   ~CPDF_StreamAcc() override;
@@ -55,10 +61,6 @@ class CPDF_StreamAcc final : public Retainable {
 
   // Returns the raw data from `stream_`, or no data on failure.
   DataVector<uint8_t> ReadRawStream() const;
-
-  bool is_owned() const {
-    return std::holds_alternative<DataVector<uint8_t>>(data_);
-  }
 
   ByteString image_decoder_;
   RetainPtr<const CPDF_Dictionary> image_param_;

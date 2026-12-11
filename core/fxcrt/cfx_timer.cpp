@@ -7,12 +7,18 @@
 #include "core/fxcrt/cfx_timer.h"
 
 #include <map>
+#include <mutex>
 
 #include "core/fxcrt/check.h"
 
 namespace {
 
-using TimerMap = std::map<int32_t, CFX_Timer*>;
+// The timers of each form of the process. The forms of two documents make
+// and destroy timers on their own threads, so the map has a lock.
+struct TimerMap {
+  std::mutex lock;
+  std::map<int32_t, CFX_Timer*> timers;
+};
 TimerMap* g_pwl_timer_map = nullptr;
 
 }  // namespace
@@ -37,14 +43,20 @@ CFX_Timer::CFX_Timer(HandlerIface* pHandlerIface,
   if (handler_iface_) {
     timer_id_ = handler_iface_->SetTimer(nInterval, TimerProc);
     if (HasValidID()) {
-      (*g_pwl_timer_map)[timer_id_] = this;
+      std::lock_guard<std::mutex> lock(g_pwl_timer_map->lock);
+      // Each live timer of the process has its own ID (fpdf_threads.h).
+      DCHECK(!g_pwl_timer_map->timers.contains(timer_id_));
+      g_pwl_timer_map->timers[timer_id_] = this;
     }
   }
 }
 
 CFX_Timer::~CFX_Timer() {
   if (HasValidID()) {
-    g_pwl_timer_map->erase(timer_id_);
+    {
+      std::lock_guard<std::mutex> lock(g_pwl_timer_map->lock);
+      g_pwl_timer_map->timers.erase(timer_id_);
+    }
     if (handler_iface_) {
       handler_iface_->KillTimer(timer_id_);
     }
@@ -53,8 +65,17 @@ CFX_Timer::~CFX_Timer() {
 
 // static
 void CFX_Timer::TimerProc(int32_t idEvent) {
-  auto it = g_pwl_timer_map->find(idEvent);
-  if (it != g_pwl_timer_map->end()) {
-    it->second->callback_iface_->OnTimerFired();
+  // The callback runs with no lock of the map, because it can make or destroy
+  // timers. The lock of the document of the timer keeps the timer alive.
+  CFX_Timer* timer = nullptr;
+  {
+    std::lock_guard<std::mutex> lock(g_pwl_timer_map->lock);
+    auto it = g_pwl_timer_map->timers.find(idEvent);
+    if (it != g_pwl_timer_map->timers.end()) {
+      timer = it->second;
+    }
+  }
+  if (timer) {
+    timer->callback_iface_->OnTimerFired();
   }
 }

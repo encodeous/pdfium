@@ -8,6 +8,7 @@
 #include <stdint.h>
 
 #include <array>
+#include <atomic>
 
 #include "core/fpdfapi/font/cpdf_fontencoding.h"
 #include "core/fpdfapi/font/cpdf_simplefont.h"
@@ -36,13 +37,18 @@ class CPDF_FaceBasedSimpleFont : public CPDF_SimpleFont {
   virtual void LoadGlyphMap() = 0;
 
   bool LoadCommon();
+  // Text only (CPDF_Document::text_only_fonts()): whether this font's text
+  // comes from its dictionary alone, and loading it so.
+  bool CanMapTextWithoutProgram(const CPDF_Dictionary* font_desc) const;
+  bool LoadForTextOnly(const CPDF_Dictionary* font_desc);
   void LoadSubstFont();
   void LoadCharMetrics(int charcode);
   void LoadCharWidths(const CPDF_Dictionary* font_desc);
 
   bool use_font_width_ = false;
   std::array<uint16_t, kInternalTableSize> glyph_index_;
-  std::array<uint16_t, kInternalTableSize> char_width_;
+  // A render reads a width with no lock.
+  std::array<std::atomic<uint16_t>, kInternalTableSize> char_width_;
   std::array<FX_RECT, kInternalTableSize> char_bbox_;
 };
 

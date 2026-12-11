@@ -82,6 +82,16 @@ pdfium::span<const FT_Var_Axis> GetVariationAxis(
 
 }  // namespace
 
+std::mutex& FreeTypeLibraryLock() {
+  static std::mutex* const lock = new std::mutex;
+  return *lock;
+}
+
+void FXFTFaceRecDeleter::operator()(FT_FaceRec* pRec) {
+  std::lock_guard<std::mutex> lock(FreeTypeLibraryLock());
+  FT_Done_Face(pRec);
+}
+
 void FXFTMMVarDeleter::operator()(FT_MM_Var* variation_desc) {
   FT_Done_MM_Var(CFX_GEModule::Get()->GetFontMgr()->GetFTLibrary(),
                  variation_desc);

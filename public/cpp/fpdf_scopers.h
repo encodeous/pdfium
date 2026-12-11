@@ -64,4 +64,7 @@ using ScopedFPDFTextPage =
     std::unique_ptr<std::remove_pointer<FPDF_TEXTPAGE>::type,
                     FPDFTextPageDeleter>;
 
+using ScopedFPDFWork =
+    std::unique_ptr<std::remove_pointer<FPDF_WORK>::type, FPDFWorkDeleter>;
+
 #endif  // PUBLIC_CPP_FPDF_SCOPERS_H_

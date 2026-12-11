@@ -10,11 +10,14 @@
 #include <memory>
 
 #include "constants/annotation_common.h"
+#include "core/fpdfapi/page/cpdf_form.h"
 #include "core/fpdfapi/page/cpdf_page.h"
 #include "core/fpdfapi/page/test_with_page_module.h"
 #include "core/fpdfapi/parser/cpdf_array.h"
 #include "core/fpdfapi/parser/cpdf_dictionary.h"
 #include "core/fpdfapi/parser/cpdf_name.h"
+#include "core/fpdfapi/parser/cpdf_reference.h"
+#include "core/fpdfapi/parser/cpdf_stream.h"
 #include "core/fpdfapi/parser/cpdf_string.h"
 #include "core/fpdfapi/parser/cpdf_test_document.h"
 #include "core/fpdfapi/render/cpdf_rendercontext.h"
@@ -23,6 +26,7 @@
 #include "core/fxcrt/compiler_specific.h"
 #include "core/fxcrt/retain_ptr.h"
 #include "core/fxcrt/widestring.h"
+#include "core/fxcrt/work_meter.h"
 #include "core/fxge/cfx_renderdevice.h"
 #include "core/fxge/dib/cfx_dibitmap.h"
 #include "core/fxge/dib/fx_dib.h"
@@ -133,6 +137,59 @@ TEST_F(CPDFAnnotListTest, CreatePopupAnnotFromEmptyUnicodedWithEscape) {
   EXPECT_EQ(1u, list.Count());
 }
 
+TEST_F(CPDFAnnotListTest, ListsAnAnnotationThatAnnotsNamesAgainOnce) {
+  auto square = document_->NewIndirect<CPDF_Dictionary>();
+  square->SetNewFor<CPDF_Name>(pdfium::annotation::kSubtype, "Square");
+  RetainPtr<CPDF_Array> annots = page_->GetOrCreateAnnotsArray();
+  for (int i = 0; i < 3; ++i) {
+    annots->AppendNew<CPDF_Reference>(document_.get(), square->GetObjNum());
+  }
+  AddTextAnnotation("");
+
+  CPDF_AnnotList list(page_);
+
+  ASSERT_EQ(2u, list.Count());
+  EXPECT_EQ(square, list.GetAt(0)->GetAnnotDict());
+}
+
+TEST_F(CPDFAnnotListTest, OnlyACallWithoutAnOwnerKeepsAnAppearance) {
+  auto appearance = document_->NewIndirect<CPDF_Stream>(
+      pdfium::MakeRetain<CPDF_Dictionary>());
+  appearance->SetData(ByteStringView("0 0 m 10 10 l S").unsigned_span());
+  RetainPtr<CPDF_Dictionary> square =
+      page_->GetOrCreateAnnotsArray()->AppendNew<CPDF_Dictionary>();
+  square->SetNewFor<CPDF_Name>(pdfium::annotation::kSubtype, "Square");
+  square->SetNewFor<CPDF_Dictionary>(pdfium::annotation::kAP)
+      ->SetNewFor<CPDF_Reference>("N", document_.get(),
+                                  appearance->GetObjNum());
+  CPDF_AnnotList list(page_);
+  ASSERT_EQ(1u, list.Count());
+  CPDF_Annot* annot = list.GetAt(0);
+  constexpr auto kNormal = CPDF_Annot::AppearanceMode::kNormal;
+  fxcrt::WorkMeter work;
+  auto draw = [&](std::unique_ptr<CPDF_Form>* own) {
+    fxcrt::WorkMeter::Shared shared(&work, {}, page_->draw_tally());
+    fxcrt::WorkMeter::Scope scope(&work);
+    return annot->GetAPForm(page_.Get(), kNormal, own);
+  };
+
+  std::unique_ptr<CPDF_Form> own;
+  EXPECT_FALSE(draw(nullptr));
+  CPDF_Form* parsed = draw(&own);
+  ASSERT_TRUE(parsed);
+  EXPECT_EQ(own.get(), parsed);
+  // A call with no work that owns its form keeps none either.
+  std::unique_ptr<CPDF_Form> owned_alone;
+  parsed = annot->GetAPForm(page_.Get(), kNormal, &owned_alone);
+  ASSERT_TRUE(parsed);
+  EXPECT_EQ(owned_alone.get(), parsed);
+  EXPECT_FALSE(draw(nullptr));
+  CPDF_Form* kept = annot->GetAPForm(page_.Get(), kNormal);
+  ASSERT_TRUE(kept);
+  EXPECT_NE(own.get(), kept);
+  EXPECT_EQ(kept, draw(nullptr));
+}
+
 TEST_F(CPDFAnnotListTest, ClosedPopupAppearanceObjects) {
   AddTextAnnotation("Regression comment");
   {
@@ -162,8 +219,10 @@ class CPDFPopupRenderTest : public CPDFAnnotListTest,
                                    CPDF_Annot::AppearanceMode::kNormal);
     }
     CPDF_RenderContext context(document_.get(), nullptr, nullptr);
-    const bool result = popup->DrawInContext(
-        page_.Get(), &context, matrix, CPDF_Annot::AppearanceMode::kNormal);
+    const bool result =
+        popup->DrawInContext(page_.Get(), &context, matrix,
+                             CPDF_Annot::AppearanceMode::kNormal,
+                             /*generate_ap=*/true);
     context.Render(device, nullptr, nullptr, nullptr);
     return result;
   }

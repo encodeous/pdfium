@@ -37,6 +37,7 @@
 #include "core/fxcrt/fx_string.h"
 #include "core/fxcrt/scoped_set_insertion.h"
 #include "core/fxcrt/span.h"
+#include "core/fxcrt/work_meter.h"
 
 using ObjectType = CPDF_CrossRefTable::ObjectType;
 using ObjectInfo = CPDF_CrossRefTable::ObjectInfo;
@@ -1136,6 +1137,10 @@ const CPDF_ObjectStream* CPDF_Parser::GetObjectStream(uint32_t object_number) {
 
   std::unique_ptr<CPDF_ObjectStream> objs_stream =
       CPDF_ObjectStream::Create(ToStream(object));
+  // A stream that a cancel cut is not the stream of the document.
+  if (fxcrt::WorkMeter::Cancelled()) {
+    return nullptr;
+  }
   const CPDF_ObjectStream* result = objs_stream.get();
   object_stream_map_[object_number] = std::move(objs_stream);
 
@@ -1346,6 +1351,7 @@ void CPDF_Parser::SetSyntaxParserForTesting(
 }
 
 std::vector<unsigned int> CPDF_Parser::GetTrailerEnds() {
+  std::scoped_lock lock(objects_holder_->parse_lock());
   std::vector<unsigned int> trailer_ends;
   syntax_->SetTrailerEnds(&trailer_ends);
 
@@ -1397,6 +1403,7 @@ bool CPDF_Parser::WriteToArchive(IFX_ArchiveStream* archive,
                                  FX_FILESIZE src_size) {
   static constexpr FX_FILESIZE kBufferSize = 4096;
   DataVector<uint8_t> buffer(kBufferSize);
+  std::scoped_lock lock(objects_holder_->parse_lock());
   syntax_->SetPos(0);
   while (src_size) {
     const uint32_t block_size =

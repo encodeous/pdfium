@@ -7,6 +7,7 @@
 
 #include <stdint.h>
 
+#include <atomic>
 #include <cstddef>
 #include <functional>
 #include <memory>
@@ -119,6 +120,17 @@ class TRIVIAL_ABI RetainPtr {
     obj_.reset(obj);
   }
 
+  // Returns a reference to `obj`, or null when its count reached 0 because
+  // another thread is in its destructor. A cache that keeps a raw pointer
+  // calls it under a lock that the destructor takes too.
+  static RetainPtr TryRetain(T* obj) {
+    RetainPtr result;
+    if (obj && obj->TryRetain()) {
+      result.obj_.reset(obj);
+    }
+    return result;
+  }
+
   operator T*() const noexcept { return Get(); }
   T* Get() const noexcept { return obj_.get(); }
 
@@ -154,7 +166,9 @@ class Retainable {
  public:
   Retainable() = default;
 
-  bool HasOneRef() const { return ref_count_ == 1; }
+  bool HasOneRef() const {
+    return ref_count_.load(std::memory_order_acquire) == 1;
+  }
 
  protected:
   virtual ~Retainable() = default;
@@ -172,19 +186,32 @@ class Retainable {
   // These need to be const methods operating on a mutable member so that
   // RetainPtr<const T> can be used for an object that is otherwise const
   // apart from the internal ref-counting.
+  // The count is atomic, so threads can share an object: a new reference only
+  // comes from an existing one, and the last release sees each earlier write.
   void Retain() const {
-    ++ref_count_;
-    CHECK(ref_count_ > 0);
+    CHECK(ref_count_.fetch_add(1, std::memory_order_relaxed) + 1 > 0);
+  }
+  bool TryRetain() const {
+    uintptr_t count = ref_count_.load(std::memory_order_relaxed);
+    do {
+      if (!count) {
+        return false;
+      }
+    } while (!ref_count_.compare_exchange_weak(count, count + 1,
+                                               std::memory_order_relaxed));
+    return true;
   }
   void Release() const {
-    CHECK(ref_count_ > 0);
-    if (--ref_count_ == 0) {
+    const uintptr_t count =
+        ref_count_.fetch_sub(1, std::memory_order_acq_rel);
+    CHECK(count > 0);
+    if (count == 1) {
       delete this;
     }
   }
 
-  mutable uintptr_t ref_count_ = 0;
-  static_assert(std::is_unsigned<decltype(ref_count_)>::value,
+  mutable std::atomic<uintptr_t> ref_count_ = 0;
+  static_assert(std::is_unsigned<decltype(ref_count_.load())>::value,
                 "ref_count_ must be an unsigned type for overflow check"
                 "to work properly in Retain()");
 };

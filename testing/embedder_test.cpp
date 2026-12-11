@@ -602,6 +602,9 @@ void EmbedderTest::SetUp() {
       .FSDK_UnSupport_Handler = UnsupportedHandlerTrampoline,
   };
   FSDK_SetUnSpObjProcessHandler(info);
+  FPDF_SetDefaultWorkLimits(
+      EmbedderTestEnvironment::GetInstance()->work_limits() ? &kWorkLimits
+                                                            : nullptr);
 }
 
 void EmbedderTest::TearDown() {
@@ -747,6 +750,9 @@ bool EmbedderTest::OpenDocumentHelper(const ByteString& password,
     if (!document_ptr) {
       return false;
     }
+  }
+  if (EmbedderTestEnvironment::GetInstance()->work_limits()) {
+    FPDF_SetPageWorkLimits(document_ptr, &kWorkLimits);
   }
   form_handle->reset(SetupFormFillEnvironment(document_ptr, javascript_option));
 

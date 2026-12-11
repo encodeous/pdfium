@@ -35,9 +35,20 @@
 #include "core/fxcrt/notreached.h"
 #include "core/fxcrt/span.h"
 #include "core/fxcrt/stl_util.h"
+#include "core/fxcrt/work_meter.h"
 #include "core/fxcrt/zip.h"
 
 namespace {
+
+// The display matrix of a page with no /Rotate and with `box` as its box, as
+// CPDF_Page::GetDisplayMatrix() gives it.
+CFX_Matrix GetUnrotatedDisplayMatrix(const CFX_FloatRect& box) {
+  if (box.Width() == 0 || box.Height() == 0) {
+    return CFX_Matrix();
+  }
+  return CFX_Matrix(1, 0, 0, 1, -box.left, -box.bottom) *
+         CFX_Matrix(1, 0, 0, -1, 0, box.Height());
+}
 
 constexpr float kDefaultFontSize = 1.0f;
 constexpr float kSizeEpsilon = 0.01f;
@@ -368,8 +379,14 @@ CPDF_TextPage::CharInfo::CharInfo(const CharInfo&) = default;
 
 CPDF_TextPage::CharInfo::~CharInfo() = default;
 
-CPDF_TextPage::CPDF_TextPage(const CPDF_Page* page, bool rtl)
-    : page_(page), rtl_(rtl), display_matrix_(page_->GetDisplayMatrix()) {
+CPDF_TextPage::CPDF_TextPage(const CPDF_Page* page, bool rtl, bool unrotated)
+    : page_(page),
+      rtl_(rtl),
+      page_size_(unrotated ? CFX_SizeF(page->GetBBox().Width(),
+                                       page->GetBBox().Height())
+                           : page->GetPageSize()),
+      display_matrix_(unrotated ? GetUnrotatedDisplayMatrix(page->GetBBox())
+                                : page->GetDisplayMatrix()) {
   Init();
 }
 
@@ -653,8 +670,8 @@ bool CPDF_TextPage::GetRect(int rectIndex, CFX_FloatRect* pRect) const {
 
 CPDF_TextPage::TextOrientation CPDF_TextPage::FindTextlineFlowOrientation()
     const {
-  const int32_t nPageWidth = static_cast<int32_t>(page_->GetPageWidth());
-  const int32_t nPageHeight = static_cast<int32_t>(page_->GetPageHeight());
+  const int32_t nPageWidth = static_cast<int32_t>(page_size_.width);
+  const int32_t nPageHeight = static_cast<int32_t>(page_size_.height);
   if (nPageWidth <= 0 || nPageHeight <= 0) {
     return TextOrientation::kUnknown;
   }
@@ -755,6 +772,9 @@ void CPDF_TextPage::ProcessObject() {
   textline_dir_ = FindTextlineFlowOrientation();
   for (auto it = page_->begin(); it != page_->end(); ++it) {
     CPDF_PageObject* page_obj = it->get();
+    if (fxcrt::WorkMeter::Cancelled()) {
+      break;
+    }
     if (!page_obj->IsActive()) {
       continue;
     }

@@ -8,6 +8,7 @@
 #define CORE_FPDFAPI_PAGE_CPDF_STREAMCONTENTPARSER_H_
 
 #include <array>
+#include <map>
 #include <memory>
 #include <optional>
 #include <stack>
@@ -234,6 +235,9 @@ class CPDF_StreamContentParser {
   std::array<float, 6> type3_data_ = {};
   std::array<ContentParam, kParamBufSize> param_buf_;
   CPDF_PageObjectHolder::CTMMap all_ctms_;
+  // The last resource name of each font that this parse found. Threads parse
+  // at once, so the name is not kept in the font, which they share.
+  std::map<RetainPtr<CPDF_Font>, ByteString> font_names_;
 
   // The merged stream offsets at which a content stream ends and another
   // begins.

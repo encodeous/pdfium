@@ -158,9 +158,10 @@ std::vector<CharCodeAndIndex> CFX_Font::GetCharCodesAndIndices(
 
 #if defined(PDF_ENABLE_XFA) && !BUILDFLAG(IS_WIN)
 void CFX_Font::SetFaceFromFont(const CFX_Font& that) {
-  ClearGlyphCache();
   object_tag_ = 0;
   face_ = that.face_;
+  // XFA draws on one thread, so the cache follows the face.
+  glyph_cache_ = CFX_GEModule::Get()->GetFontMgr()->GetGlyphCache(this);
 }
 
 void CFX_Font::SetSubstFont(std::unique_ptr<CFX_SubstFont> subst) {
@@ -193,6 +194,26 @@ bool CFX_Font::LoadFaceZeroFromSpan(pdfium::span<const uint8_t> src_span,
   return LoadFaceFromSpanStream(
       pdfium::MakeRetain<CFX_ReadOnlySpanStream>(font_data_allocation_), 0,
       object_tag);
+}
+
+bool CFX_Font::LoadFaceZeroFromSharedSpan(pdfium::span<const uint8_t> span,
+                                          RetainPtr<Retainable> owner,
+                                          bool force_vertical,
+                                          uint64_t object_tag) {
+  vertical_ = force_vertical;
+  object_tag_ = object_tag;
+  font_data_owner_ = owner;
+  font_data_ = span;
+  // The face keeps `owner` too (as a cache entry), for as long as a glyph
+  // cache keeps the face.
+  face_ = CFX_Face::New(std::move(owner),
+                        pdfium::MakeRetain<CFX_ReadOnlySpanStream>(span), 0);
+  if (!face_) {
+    font_data_ = {};
+    font_data_owner_.Reset();
+    return false;
+  }
+  return true;
 }
 
 bool CFX_Font::LoadFaceFromSpanStream(
@@ -423,15 +444,11 @@ std::optional<FX_RECT> CFX_Font::GetBBox() const {
   return result;
 }
 
-RetainPtr<CFX_GlyphCache> CFX_Font::GetOrCreateGlyphCache() const {
-  if (!glyph_cache_) {
+CFX_GlyphCache* CFX_Font::GetOrCreateGlyphCache() const {
+  std::call_once(glyph_cache_once_, [this] {
     glyph_cache_ = CFX_GEModule::Get()->GetFontMgr()->GetGlyphCache(this);
-  }
-  return glyph_cache_;
-}
-
-void CFX_Font::ClearGlyphCache() {
-  glyph_cache_ = nullptr;
+  });
+  return glyph_cache_.Get();
 }
 
 std::unique_ptr<CFX_Path> CFX_Font::LoadGlyphPathImpl(uint32_t glyph_index,

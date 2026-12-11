@@ -7,6 +7,7 @@
 #ifndef CORE_FPDFAPI_PARSER_CPDF_DICTIONARY_H_
 #define CORE_FPDFAPI_PARSER_CPDF_DICTIONARY_H_
 
+#include <atomic>
 #include <functional>
 #include <map>
 #include <set>
@@ -150,7 +151,7 @@ class CPDF_Dictionary final : public CPDF_Object {
       bool bDirect,
       std::set<const CPDF_Object*>* visited) const override;
 
-  mutable uint32_t lock_count_ = 0;
+  mutable std::atomic<uint32_t> lock_count_ = 0;
   WeakPtr<ByteStringPool> pool_;
   DictMap map_;
 };

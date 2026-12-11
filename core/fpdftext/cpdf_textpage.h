@@ -84,7 +84,8 @@ class CPDF_TextPage {
     UnownedPtr<CPDF_TextObject> text_object_;
   };
 
-  CPDF_TextPage(const CPDF_Page* page, bool rtl);
+  // With `unrotated`, the text reads as if the page had no /Rotate.
+  CPDF_TextPage(const CPDF_Page* page, bool rtl, bool unrotated = false);
   ~CPDF_TextPage();
 
   int CharIndexFromTextIndex(int text_index) const;
@@ -201,6 +202,7 @@ class CPDF_TextPage {
   UnownedPtr<const CPDF_TextObject> prev_text_obj_;
   CFX_Matrix prev_matrix_;
   const bool rtl_;
+  const CFX_SizeF page_size_;
   const CFX_Matrix display_matrix_;
   std::vector<CFX_FloatRect> sel_rects_;
   std::vector<TransformedTextObject> text_objects_;

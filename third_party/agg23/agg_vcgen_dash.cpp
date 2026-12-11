@@ -23,11 +23,38 @@
 #include "agg_shorten_path.h"
 #include "agg_vcgen_dash.h"
 #include "core/fxcrt/check_op.h"
+#include "core/fxcrt/numerics/safe_conversions.h"
+#include "core/fxcrt/work_meter.h"
 
 namespace pdfium
 {
 namespace agg
 {
+namespace {
+// Whether the dashes can run along a segment of `dist`. In single precision,
+// a dash of at most half the spacing of floats near `dist` can move nothing,
+// and a longer one moves at least half its length. With no dash that moves,
+// the dashes never end. The vertices of the dashes count as points of the
+// call, so that fine dashes stay within the limit of points. Each cycle of
+// the dashes moves at least half the length of the dashes that move. Returns
+// false past the limit, or on a cancel.
+bool DashSegment(float dist, const float* dashes, unsigned num_dashes)
+{
+    const float spacing = std::nextafter(dist, HUGE_VALF) - dist;
+    double moved = 0;
+    for (unsigned i = 0; i < num_dashes; ++i) {
+        if (2 * dashes[i] > spacing) {
+            moved += dashes[i] / 2;
+        }
+    }
+    if (moved == 0) {
+        return false;
+    }
+    const double count = std::ceil(dist / moved * num_dashes);
+    return fxcrt::WorkMeter::CountOwn(
+        fxcrt::WorkMeter::kPoints, pdfium::saturated_cast<uint64_t>(count) + 1);
+}
+}  // namespace
 vcgen_dash::vcgen_dash() :
     m_is_dash(true),
     m_total_dash_len(0),
@@ -65,7 +92,17 @@ void vcgen_dash::dash_start(float ds)
   // all lengths in the dash array until it is positive.
   if (ds < 0.0f) {
     float dash_len_sum = m_total_dash_len * 2;
+    const float phase = ds;
     ds += ceil(-ds / dash_len_sum) * dash_len_sum;
+    // In single precision, the sum can fall short of the phase. fmod() is
+    // exact.
+    if (ds < 0.0f) {
+      ds = std::fmod(phase, dash_len_sum) + dash_len_sum;
+    }
+  }
+  // A phase that is not finite starts at 0.
+  if (!std::isfinite(ds)) {
+    ds = 0;
   }
   CHECK_GE(ds, 0);
   m_dash_start = ds;
@@ -81,7 +118,14 @@ void vcgen_dash::calc_dash_start(float ds)
         // [5 off, 2 on, 1 off]. This doubles the total length of the pattern.
         cycle_len *= 2;
     }
+    const float phase = ds;
     ds -= floor(ds / cycle_len) * cycle_len;
+    // In single precision, the rest can be far past the cycle, and the dashes
+    // then never use it up. fmod() is exact, and the dashes of two cycles use
+    // up what it leaves.
+    if (!(ds >= 0 && ds <= 1024 * cycle_len)) {
+        ds = std::fmod(phase, cycle_len);
+    }
     m_curr_dash = 0;
     m_curr_dash_start = 0;
     m_is_dash = true;
@@ -140,7 +184,9 @@ unsigned vcgen_dash::vertex(float* x, float* y)
             case initial:
                 rewind(0);
             case ready:
-                if (m_src_vertices.size() < 2) {
+                if (m_src_vertices.size() < 2 ||
+                    !DashSegment(m_src_vertices[0].dist, m_dashes,
+                                 m_num_dashes)) {
                     cmd = path_cmd_stop;
                     break;
                 }
@@ -189,6 +235,11 @@ unsigned vcgen_dash::vertex(float* x, float* y)
                             } else {
                                 m_v2 = &m_src_vertices[m_src_vertex];
                             }
+                        }
+                        if (m_status != stop &&
+                            !DashSegment(m_v1->dist, m_dashes,
+                                         m_num_dashes)) {
+                            m_status = stop;
                         }
                     }
                     return cmd;

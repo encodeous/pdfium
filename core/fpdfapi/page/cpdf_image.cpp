@@ -351,54 +351,6 @@ RetainPtr<CFX_DIBBase> CPDF_Image::LoadDIBBase() const {
   return ret == CPDF_DIB::LoadState::kSuccess ? source : nullptr;
 }
 
-RetainPtr<CFX_DIBBase> CPDF_Image::DetachBitmap() {
-  return std::move(dibbase_);
-}
-
-RetainPtr<CFX_DIBBase> CPDF_Image::DetachMask() {
-  return std::move(mask_);
-}
-
-bool CPDF_Image::StartLoadDIBBase(const CPDF_Dictionary* pFormResource,
-                                  const CPDF_Dictionary* pPageResource,
-                                  bool bStdCS,
-                                  CPDF_ColorSpace::Family GroupFamily,
-                                  bool bLoadMask,
-                                  const CFX_Size& max_size_required) {
-  RetainPtr<CPDF_DIB> source = CreateNewDIB();
-  CPDF_DIB::LoadState ret =
-      source->StartLoadDIBBase(true, pFormResource, pPageResource, bStdCS,
-                               GroupFamily, bLoadMask, max_size_required);
-  if (ret == CPDF_DIB::LoadState::kFail) {
-    dibbase_.Reset();
-    return false;
-  }
-  dibbase_ = source;
-  if (ret == CPDF_DIB::LoadState::kContinue) {
-    return true;
-  }
-
-  mask_ = source->DetachMask();
-  matte_color_ = source->GetMatteColor();
-  return false;
-}
-
-bool CPDF_Image::Continue(PauseIndicatorIface* pPause) {
-  RetainPtr<CPDF_DIB> pSource = dibbase_.As<CPDF_DIB>();
-  CPDF_DIB::LoadState ret = pSource->ContinueLoadDIBBase(pPause);
-  if (ret == CPDF_DIB::LoadState::kContinue) {
-    return true;
-  }
-
-  if (ret == CPDF_DIB::LoadState::kSuccess) {
-    mask_ = pSource->DetachMask();
-    matte_color_ = pSource->GetMatteColor();
-  } else {
-    dibbase_.Reset();
-  }
-  return false;
-}
-
 RetainPtr<CPDF_Dictionary> CPDF_Image::CreateXObjectImageDict(int width,
                                                               int height) {
   auto dict = document_->New<CPDF_Dictionary>();
