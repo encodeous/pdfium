@@ -4,7 +4,10 @@
 
 #include "core/fxcrt/cfx_timer.h"
 
+#include <array>
 #include <memory>
+#include <thread>
+#include <vector>
 
 #include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
@@ -89,4 +92,47 @@ TEST_F(CFXTimer, MisbehavingEmbedder) {
 
   // Fire callback against stale timer.
   (*fn1)(1001);
+}
+
+TEST_F(CFXTimer, ThreadsMakeFireAndDestroyTimers) {
+  // Each thread is the form of a document of its own, with its own timer IDs.
+  class Scheduler final : public CFX_Timer::HandlerIface {
+   public:
+    explicit Scheduler(int32_t first_id) : next_id_(first_id) {}
+    int32_t SetTimer(int32_t, TimerCallback callback) override {
+      callback_ = callback;
+      return next_id_++;
+    }
+    void KillTimer(int32_t) override {}
+    TimerCallback callback_ = nullptr;
+
+   private:
+    int32_t next_id_;
+  };
+  class Counter final : public CFX_Timer::CallbackIface {
+   public:
+    void OnTimerFired() override { ++fired_; }
+    int fired_ = 0;
+  };
+
+  constexpr int kThreads = 8;
+  constexpr int kTimers = 1000;
+  std::array<Counter, kThreads> counters;
+  std::vector<std::thread> threads;
+  for (int t = 0; t < kThreads; ++t) {
+    threads.emplace_back([t, &counters] {
+      Scheduler scheduler(1 + t * kTimers);
+      for (int i = 0; i < kTimers; ++i) {
+        CFX_Timer timer(&scheduler, &counters[t], 10);
+        ASSERT_TRUE(timer.HasValidID());
+        scheduler.callback_(1 + t * kTimers + i);
+      }
+    });
+  }
+  for (std::thread& thread : threads) {
+    thread.join();
+  }
+  for (const Counter& counter : counters) {
+    EXPECT_EQ(kTimers, counter.fired_);
+  }
 }

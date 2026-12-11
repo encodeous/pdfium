@@ -37,9 +37,13 @@ const cmsCIEXYZ* CMSEXPORT cmsD50_XYZ(void)
 
 const cmsCIExyY* CMSEXPORT cmsD50_xyY(void)
 {
-    static cmsCIExyY D50xyY;
-
-    cmsXYZ2xyY(&D50xyY, cmsD50_XYZ());
+    // A constant, because threads call this at once. It takes the steps of
+    // cmsXYZ2xyY(), so it has the same bits.
+    static const cmsCIExyY D50xyY = {
+        cmsD50X * (1. / (cmsD50X + cmsD50Y + cmsD50Z)),
+        cmsD50Y * (1. / (cmsD50X + cmsD50Y + cmsD50Z)),
+        cmsD50Y
+    };
 
     return &D50xyY;
 }

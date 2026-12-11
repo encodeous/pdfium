@@ -17,6 +17,7 @@
 #include "core/fxcrt/containers/to_vector.h"
 #include "core/fxcrt/span.h"
 #include "core/fxcrt/span_util.h"
+#include "core/fxcrt/work_meter.h"
 #include "core/fxge/dib/cfx_dibitmap.h"
 #include "core/fxge/dib/cstretchengine_hwy.h"
 #include "core/fxge/dib/fx_dib.h"
@@ -265,6 +266,27 @@ TEST(CStretchEngine, EmptySourceRangeInVerticalPass) {
   for (int line = 25; line < 50; ++line) {
     ASSERT_TRUE(recorder.HasRow(line)) << "line " << line;
     EXPECT_TRUE(recorder.RowIsAllZero(line)) << "line " << line;
+  }
+}
+
+// A cancel ends the stretch in its horizontal pass, and the vertical pass
+// writes no row of the destination.
+TEST(CStretchEngine, CancelWritesNoRow) {
+  auto source = pdfium::MakeRetain<CFX_DIBitmap>();
+  ASSERT_TRUE(source->Create(100, 50, FXDIB_Format::kBgr));
+  source->Clear(0xffffffff);
+
+  fxcrt::WorkMeter meter;
+  meter.Cancel();
+  fxcrt::WorkMeter::Scope scope(&meter);
+  ScanlineRecorder recorder;
+  CStretchEngine engine(&recorder, FXDIB_Format::kBgr, /*dest_width=*/100,
+                        /*dest_height=*/50, FX_RECT(0, 0, 100, 50), source,
+                        FXDIB_ResampleOptions());
+  ASSERT_TRUE(engine.StartStretchHorz());
+  EXPECT_FALSE(engine.Continue(nullptr));
+  for (int line = 0; line < 50; ++line) {
+    EXPECT_FALSE(recorder.HasRow(line)) << "line " << line;
   }
 }
 

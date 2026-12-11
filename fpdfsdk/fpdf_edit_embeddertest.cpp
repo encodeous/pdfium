@@ -3289,6 +3289,14 @@ TEST_F(FPDFEditEmbedderTest, TextObjectCharCodes) {
   EXPECT_EQ(13, FPDFTextObj_CountCharCodes(text));
 }
 
+TEST_F(FPDFEditEmbedderTest, ShadingThatIsNotValidNeverLoads) {
+  // The page paints a shading that is not valid twice, and holds neither.
+  ASSERT_TRUE(OpenDocument("shading_invalid_twice.pdf"));
+  ScopedPage page = LoadScopedPage(0);
+  ASSERT_TRUE(page);
+  EXPECT_EQ(0, FPDFPage_CountObjects(page.get()));
+}
+
 TEST_F(FPDFEditEmbedderTest, FormGetObjects) {
   ASSERT_TRUE(OpenDocument("form_object.pdf"));
   ScopedPage page = LoadScopedPage(0);

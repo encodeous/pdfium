@@ -9,6 +9,7 @@
 
 #include <map>
 #include <memory>
+#include <mutex>
 #include <tuple>
 
 #include "core/fxcrt/bytestring.h"
@@ -24,6 +25,9 @@ class CFX_Matrix;
 class CFX_Path;
 struct CFX_TextRenderOptions;
 
+// The glyphs of one face, which the fonts of the face share on all threads.
+// A glyph stays until the cache dies, so a caller keeps the pointers that it
+// gets while it holds the font.
 class CFX_GlyphCache final : public Retainable, public Observable {
  public:
   CONSTRUCT_VIA_MAKE_RETAIN;
@@ -69,6 +73,11 @@ class CFX_GlyphCache final : public Retainable, public Observable {
                                      FontAntiAliasingMode anti_alias);
 
   RetainPtr<CFX_Face> const face_;
+  // No other cache has this number, also after this one dies.
+  const uint64_t number_;
+  // Covers the maps. A miss makes its glyph with no lock of the cache, and the
+  // first insert wins.
+  std::mutex lock_;
   std::map<ByteString, SizeToGlyphMap> size_map_;
   std::map<PathMapKey, std::unique_ptr<CFX_Path>> path_map_;
   std::map<WidthMapKey, int> width_map_;

@@ -8,6 +8,7 @@
 #include <stdint.h>
 
 #include <array>
+#include <atomic>
 
 #include "core/fpdfapi/font/cpdf_fontencoding.h"
 #include "core/fpdfapi/font/cpdf_simplefont.h"
@@ -46,7 +47,8 @@ class CPDF_FaceBasedSimpleFont : public CPDF_SimpleFont {
 
   bool use_font_width_ = false;
   std::array<uint16_t, kInternalTableSize> glyph_index_;
-  std::array<uint16_t, kInternalTableSize> char_width_;
+  // A render reads a width with no lock.
+  std::array<std::atomic<uint16_t>, kInternalTableSize> char_width_;
   std::array<FX_RECT, kInternalTableSize> char_bbox_;
 };
 

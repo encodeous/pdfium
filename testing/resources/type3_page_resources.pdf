@@ -1,0 +1,111 @@
+%PDF-1.7
+% ò¤ô
+1 0 obj <<
+  /Type /Catalog
+  /Pages 2 0 R
+>>
+endobj
+2 0 obj <<
+  /Type /Pages
+  /Count 2
+  /Kids [3 0 R 7 0 R]
+>>
+endobj
+% The glyph of a Type 3 font with no /Resources draws the form /S of the
+% resources of the content that shows it, in the fork. The PDF specification
+% names the resources of the page, and upstream used those of the content that
+% named the font. Page 0 names the font, and its form /F shows the glyph: the
+% /S of /F draws the right half of the glyph, and the /S of the page the left
+% half.
+3 0 obj <<
+  /Type /Page
+  /Parent 2 0 R
+  /MediaBox [0 0 200 200]
+  /Contents 4 0 R
+  /Resources << /Font << /T 5 0 R >> /XObject << /S 9 0 R /F 11 0 R >> >>
+>>
+endobj
+4 0 obj <<
+  /Length 15
+>>
+stream
+/T 100 Tf /F Do
+endstream
+endobj
+5 0 obj << /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] /FontMatrix [0.001 0 0 0.001 0 0] /CharProcs << /a 6 0 R >> /Encoding << /Differences [97 /a] >> /FirstChar 97 /LastChar 97 /Widths [1000] >>
+endobj
+6 0 obj <<
+  /Length 15
+>>
+stream
+1000 0 d0 /S Do
+endstream
+endobj
+% Page 1 shows the glyph with the right half
+7 0 obj <<
+  /Type /Page
+  /Parent 2 0 R
+  /MediaBox [0 0 200 200]
+  /Contents 8 0 R
+  /Resources << /Font << /T 5 0 R >> /XObject << /S 10 0 R >> >>
+>>
+endobj
+8 0 obj <<
+  /Length 31
+>>
+stream
+BT /T 100 Tf 50 50 Td (a) Tj ET
+endstream
+endobj
+9 0 obj <<
+  /Type /XObject
+  /Subtype /Form
+  /BBox [0 0 1000 1000]
+  /Length 17
+>>
+stream
+0 0 500 1000 re f
+endstream
+endobj
+10 0 obj <<
+  /Type /XObject
+  /Subtype /Form
+  /BBox [0 0 1000 1000]
+  /Length 19
+>>
+stream
+500 0 500 1000 re f
+endstream
+endobj
+11 0 obj <<
+  /Type /XObject
+  /Subtype /Form
+  /BBox [0 0 200 200]
+  /Resources << /XObject << /S 10 0 R >> >>
+  /Length 21
+>>
+stream
+BT 50 50 Td (a) Tj ET
+endstream
+endobj
+xref
+0 12
+0000000000 65535 f 
+0000000015 00000 n 
+0000000068 00000 n 
+0000000530 00000 n 
+0000000699 00000 n 
+0000000766 00000 n 
+0000000980 00000 n 
+0000001092 00000 n 
+0000001252 00000 n 
+0000001335 00000 n 
+0000001462 00000 n 
+0000001592 00000 n 
+trailer <<
+  /Root 1 0 R
+  /Size 12
+>>
+startxref
+1766
+%%EOF

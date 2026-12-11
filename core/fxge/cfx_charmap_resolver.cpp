@@ -27,6 +27,7 @@ class UnicodeCharmapResolver : public CFX_CharmapResolver {
     if (!face) {
       return charcode;
     }
+    std::scoped_lock session(face->lock());
     if (face->SelectCharMap(fxge::FontEncoding::kUnicode)) {
       return face->GetCharIndex(charcode);
     }

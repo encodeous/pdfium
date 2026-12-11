@@ -10,6 +10,7 @@
 #include <array>
 #include <limits>
 #include <list>
+#include <mutex>
 #include <utility>
 #include <vector>
 
@@ -30,6 +31,7 @@
 #include "core/fxcrt/fx_safe_types.h"
 #include "core/fxcrt/pauseindicator_iface.h"
 #include "core/fxcrt/ptr_util.h"
+#include "core/fxcrt/work_meter.h"
 
 namespace {
 
@@ -62,6 +64,14 @@ JBig2ComposeOp GetComposeOp(uint8_t flags) {
 static const size_t kSymbolDictCacheMaxSize = 2;
 static_assert(kSymbolDictCacheMaxSize > 0,
               "Symbol Dictionary Cache must have non-zero size");
+
+// Covers each cache of symbol dictionaries, because the decodes of one
+// document share its cache. A decode has the cache and not its document,
+// so the lock is of the process.
+std::mutex& SymbolDictCacheLock() {
+  static std::mutex* lock = new std::mutex;
+  return *lock;
+}
 
 // static
 std::unique_ptr<CJBig2_Context> CJBig2_Context::Create(
@@ -572,6 +582,7 @@ JBig2_Result CJBig2_Context::ParseSymbolDict(CJBig2_Segment* pSegment) {
   bool cache_hit = false;
   pSegment->result_type_ = JBIG2_SYMBOL_DICT_POINTER;
   if (is_global_ && key.first != 0) {
+    std::lock_guard<std::mutex> lock(SymbolDictCacheLock());
     for (auto it = symbol_dict_cache_->begin(); it != symbol_dict_cache_->end();
          ++it) {
       if (it->first == key) {
@@ -602,9 +613,11 @@ JBig2_Result CJBig2_Context::ParseSymbolDict(CJBig2_Segment* pSegment) {
       }
       stream_->alignByte();
     }
-    if (is_global_) {
+    // A stop can leave out glyphs, so the cache keeps only a whole decode.
+    if (is_global_ && !fxcrt::WorkMeter::Stopped()) {
       std::unique_ptr<CJBig2_SymbolDict> value =
           pSegment->symbol_dict_->DeepCopy();
+      std::lock_guard<std::mutex> lock(SymbolDictCacheLock());
       size_t size = symbol_dict_cache_->size();
       while (size >= kSymbolDictCacheMaxSize) {
         symbol_dict_cache_->pop_back();

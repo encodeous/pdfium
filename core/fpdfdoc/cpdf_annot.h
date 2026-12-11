@@ -12,6 +12,7 @@
 
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 
 #include "core/fpdfapi/parser/cpdf_stream.h"
@@ -89,14 +90,25 @@ class CPDF_Annot {
                       CFX_RenderDevice* pDevice,
                       const CFX_Matrix& mtUser2Device,
                       AppearanceMode mode);
+  // With `generate_ap`, generates a missing appearance first, which writes to
+  // the document.
   bool DrawInContext(CPDF_Page* pPage,
                      CPDF_RenderContext* context,
                      const CFX_Matrix& mtUser2Device,
-                     AppearanceMode mode);
+                     AppearanceMode mode,
+                     bool generate_ap);
 
   void ClearCachedAP();
-  CPDF_Form* GetAPForm(CPDF_Page* pPage, AppearanceMode mode);
-  void SetOpenState(bool bOpenState) { open_state_ = bOpenState; }
+  // Threads can get the forms of one annotation at once. A call with `own`
+  // gets a form that it parses in `own`, and a call without keeps it, so
+  // only the calls that parse under one budget keep forms. A draw with a
+  // work keeps none, and without `own` it gets only a kept form.
+  CPDF_Form* GetAPForm(CPDF_Page* pPage,
+                       AppearanceMode mode,
+                       std::unique_ptr<CPDF_Form>* own = nullptr);
+  // A popup that opens generates its appearance, because a draw under the
+  // shared lock of the embedder does not.
+  void SetOpenState(bool bOpenState);
   void SetPopupAnnotOpenState(bool bOpenState);
   std::optional<CFX_FloatRect> GetPopupAnnotRect() const;
   void SetPopupAnnot(CPDF_Annot* pAnnot) { popup_annot_ = pAnnot; }
@@ -110,6 +122,8 @@ class CPDF_Annot {
 
   RetainPtr<CPDF_Dictionary> const annot_dict_;
   UnownedPtr<CPDF_Document> const document_;
+  // Covers `ap_map_`.
+  std::mutex ap_lock_;
   std::map<RetainPtr<CPDF_Stream>, std::unique_ptr<CPDF_Form>> ap_map_;
   // If non-null, then this is not a popup annotation.
   UnownedPtr<CPDF_Annot> popup_annot_;

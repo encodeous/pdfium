@@ -8,11 +8,13 @@
 
 #include <math.h>
 
+#include <limits>
 #include <memory>
 #include <utility>
 
 #include "core/fpdfapi/font/cpdf_type3char.h"
 #include "core/fpdfapi/font/cpdf_type3font.h"
+#include "core/fpdfapi/render/cpdf_docrenderdata.h"
 #include "core/fpdfapi/render/cpdf_type3glyphmap.h"
 #include "core/fxcrt/fx_coordinates.h"
 #include "core/fxcrt/fx_safe_types.h"
@@ -80,7 +82,10 @@ int DetectLastScan(const RetainPtr<CFX_DIBitmap>& bitmap) {
 
 CPDF_Type3Cache::CPDF_Type3Cache(CPDF_Type3Font* font) : font_(font) {}
 
-CPDF_Type3Cache::~CPDF_Type3Cache() = default;
+CPDF_Type3Cache::~CPDF_Type3Cache() {
+  std::lock_guard<std::mutex> lock(CPDF_DocRenderData::MapLock());
+  NotifyObservers();
+}
 
 const CFX_GlyphBitmap* CPDF_Type3Cache::LoadGlyphBitmap(
     uint32_t charcode,
@@ -92,24 +97,32 @@ const CFX_GlyphBitmap* CPDF_Type3Cache::LoadGlyphBitmap(
       FXSYS_roundf(mtMatrix.d * 10000),
   };
   CPDF_Type3GlyphMap* pSizeCache;
-  auto it = size_map_.find(keygen);
-  if (it == size_map_.end()) {
-    auto pNew = std::make_unique<CPDF_Type3GlyphMap>();
-    pSizeCache = pNew.get();
-    size_map_[keygen] = std::move(pNew);
-  } else {
-    pSizeCache = it->second.get();
-  }
-  const CFX_GlyphBitmap* pExisting = pSizeCache->GetBitmap(charcode);
-  if (pExisting) {
-    return pExisting;
+  {
+    std::lock_guard<std::mutex> lock(lock_);
+    auto it = size_map_.find(keygen);
+    if (it == size_map_.end()) {
+      auto pNew = std::make_unique<CPDF_Type3GlyphMap>();
+      pSizeCache = pNew.get();
+      size_map_[keygen] = std::move(pNew);
+    } else {
+      pSizeCache = it->second.get();
+    }
+    const CFX_GlyphBitmap* pExisting = pSizeCache->GetBitmap(charcode);
+    if (pExisting) {
+      return pExisting;
+    }
   }
 
+  // The glyph draws with no lock held, and the first glyph kept wins.
   std::unique_ptr<CFX_GlyphBitmap> pNewBitmap =
       RenderGlyph(pSizeCache, charcode, mtMatrix);
   // A glyph that the work limits cut is not kept.
   if (fxcrt::WorkMeter::Stopped()) {
     return nullptr;
+  }
+  std::lock_guard<std::mutex> lock(lock_);
+  if (const CFX_GlyphBitmap* pExisting = pSizeCache->GetBitmap(charcode)) {
+    return pExisting;
   }
   CFX_GlyphBitmap* pGlyphBitmap = pNewBitmap.get();
   pSizeCache->SetBitmap(charcode, std::move(pNewBitmap));
@@ -155,7 +168,10 @@ std::unique_ptr<CFX_GlyphBitmap> CPDF_Type3Cache::RenderGlyph(
       if (bFlipped) {
         std::swap(top_y, bottom_y);
       }
-      std::tie(top_line, bottom_line) = pSize->AdjustBlue(top_y, bottom_y);
+      {
+        std::lock_guard<std::mutex> lock(lock_);
+        std::tie(top_line, bottom_line) = pSize->AdjustBlue(top_y, bottom_y);
+      }
       FX_SAFE_INT32 safe_height = bFlipped ? top_line : bottom_line;
       safe_height -= bFlipped ? bottom_line : top_line;
       if (!safe_height.IsValid()) {
@@ -176,7 +192,8 @@ std::unique_ptr<CFX_GlyphBitmap> CPDF_Type3Cache::RenderGlyph(
   if (!pResBitmap) {
     pResBitmap = pBitmap->TransformTo(image_matrix, &left, &top);
   }
-  if (!pResBitmap) {
+  // A glyph whose top is INT_MIN has no place that an int can hold.
+  if (!pResBitmap || top == std::numeric_limits<int>::min()) {
     return nullptr;
   }
   return std::make_unique<CFX_GlyphBitmap>(CFX_Point(left, -top),

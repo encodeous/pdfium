@@ -119,6 +119,10 @@ bool CPDF_PSEngine::Execute() {
   return main_proc_.Execute(this);
 }
 
+bool CPDF_PSEngine::ExecuteOn(CPDF_PSEngine* engine) const {
+  return main_proc_.Execute(engine);
+}
+
 CPDF_PSProc::CPDF_PSProc() = default;
 
 CPDF_PSProc::~CPDF_PSProc() = default;
@@ -150,7 +154,7 @@ bool CPDF_PSProc::Parse(CPDF_SimpleParser* parser, int depth) {
   }
 }
 
-bool CPDF_PSProc::Execute(CPDF_PSEngine* pEngine) {
+bool CPDF_PSProc::Execute(CPDF_PSEngine* pEngine) const {
   // Each run of a function counts its operators, as the work of the shading
   // or the colour that runs it.
   if (!fxcrt::WorkMeter::Count(fxcrt::WorkMeter::kPatternPixels,

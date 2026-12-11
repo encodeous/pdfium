@@ -1,0 +1,218 @@
+%PDF-1.7
+% ò¤ô
+1 0 obj <<
+  /Type /Catalog
+  /Pages 2 0 R
+  /Outlines 20 0 R
+>>
+endobj
+2 0 obj <<
+  /Type /Pages
+  /Count 2
+  /Kids [3 0 R 13 0 R]
+>>
+endobj
+% Page 0: images of the Flate, RunLength, CCITT and ASCII85 filters, text in
+% a font that the file does not embed, a form, and two links.
+3 0 obj <<
+  /Type /Page
+  /Parent 2 0 R
+  /MediaBox [0 0 200 200]
+  /Contents 4 0 R
+  /Resources <<
+    /Font << /C 5 0 R >>
+    /XObject << /Fl 6 0 R /Rl 7 0 R /Cc 8 0 R /A8 9 0 R /Fm 10 0 R >>
+  >>
+  /Annots [11 0 R 12 0 R]
+>>
+endobj
+4 0 obj <<
+  /Length 207
+>>
+stream
+q 40 0 0 40 10 150 cm /Fl Do Q
+q 40 0 0 40 60 150 cm /Rl Do Q
+q 40 0 0 40 110 150 cm /Cc Do Q
+q 40 0 0 40 160 150 cm /A8 Do Q
+BT /C 14 Tf 10 100 Td (Wide glyphs, narrow fit) Tj ET
+q 1 0 0 1 10 20 cm /Fm Do Q
+endstream
+endobj
+% Calibri is not embedded, so with no font info a multiple master face draws
+% it, varied to its widths.
+5 0 obj <<
+  /Type /Font
+  /Subtype /TrueType
+  /BaseFont /Calibri
+  /FirstChar 32
+  /LastChar 122
+  /Widths [226 326 401 498 507 715 682 221 303 303 498 498 250 306 252 386
+           507 507 507 507 507 507 507 507 507 507 268 268 498 498 498 463
+           894 579 544 533 615 488 459 631 623 252 319 520 420 855 646 662
+           517 673 543 459 487 642 567 890 519 487 468 307 386 307 498 498
+           291 479 525 423 525 498 305 471 525 230 239 455 230 799 525 527
+           525 525 349 391 335 525 452 715 433 453 395]
+  /Encoding /WinAnsiEncoding
+>>
+endobj
+6 0 obj <<
+  /Type /XObject
+  /Subtype /Image
+  /Width 4
+  /Height 4
+  /ColorSpace /DeviceRGB
+  /BitsPerComponent 8
+  /Filter [/ASCIIHexDecode /FlateDecode]
+  /Length 119
+>>
+stream
+789c013000cfff003c78b4f02c68a4e01c5894d00c4884c0fc3874b0ec2864a0dc185490cc084480bcf83470ace824609cd814508cc8043a6e1761>
+endstream
+endobj
+7 0 obj <<
+  /Type /XObject
+  /Subtype /Image
+  /Width 4
+  /Height 4
+  /ColorSpace /DeviceGray
+  /BitsPerComponent 8
+  /Filter [/ASCIIHexDecode /RunLengthDecode]
+  /Length 25
+>>
+stream
+070020406080a0c0e0f98080>
+endstream
+endobj
+8 0 obj <<
+  /Type /XObject
+  /Subtype /Image
+  /Width 8
+  /Height 8
+  /ImageMask true
+  /Decode [1 0]
+  /Filter [/ASCIIHexDecode /CCITTFaxDecode]
+  /DecodeParms [null << /K -1 /Columns 8 /Rows 8 >>]
+  /Length 3
+>>
+stream
+FF>
+endstream
+endobj
+9 0 obj <<
+  /Type /XObject
+  /Subtype /Image
+  /Width 2
+  /Height 2
+  /ColorSpace /DeviceGray
+  /BitsPerComponent 8
+  /Filter /ASCII85Decode
+  /Length 7
+>>
+stream
+!'l(M~>
+endstream
+endobj
+10 0 obj <<
+  /Type /XObject
+  /Subtype /Form
+  /BBox [0 0 100 50]
+  /Resources << /Font << /C 5 0 R >> >>
+  /Length 61
+>>
+stream
+0 0 1 rg 0 0 50 20 re f
+BT /C 10 Tf 0 30 Td (In a form) Tj ET
+endstream
+endobj
+11 0 obj <<
+  /Type /Annot
+  /Subtype /Link
+  /Rect [10 90 100 115]
+  /A << /S /URI /URI (https://example.com/one) >>
+>>
+endobj
+12 0 obj <<
+  /Type /Annot
+  /Subtype /Link
+  /Rect [10 20 60 40]
+  /Dest [13 0 R /XYZ 0 200 2]
+>>
+endobj
+% Page 1: a path and the second destination of the outline.
+13 0 obj <<
+  /Type /Page
+  /Parent 2 0 R
+  /MediaBox [0 0 200 200]
+  /Contents 14 0 R
+>>
+endobj
+14 0 obj <<
+  /Length 65
+>>
+stream
+1 0 0 RG 3 w [4 2] 0 d 10 10 m 190 190 l 100 20 150 80 190 10 c S
+endstream
+endobj
+20 0 obj <<
+  /Type /Outlines
+  /First 21 0 R
+  /Last 22 0 R
+  /Count 3
+>>
+endobj
+21 0 obj <<
+  /Title (Images)
+  /Parent 20 0 R
+  /Next 22 0 R
+  /First 23 0 R
+  /Last 23 0 R
+  /Count 1
+  /Dest [3 0 R /Fit]
+>>
+endobj
+22 0 obj <<
+  /Title (Path)
+  /Parent 20 0 R
+  /Prev 21 0 R
+  /A << /S /GoTo /D [13 0 R /FitH 100] >>
+>>
+endobj
+23 0 obj <<
+  /Title (A web page)
+  /Parent 21 0 R
+  /A << /S /URI /URI (https://example.com/two) >>
+>>
+endobj
+xref
+0 24
+0000000000 65535 f 
+0000000015 00000 n 
+0000000087 00000 n 
+0000000296 00000 n 
+0000000533 00000 n 
+0000000898 00000 n 
+0000001467 00000 n 
+0000001785 00000 n 
+0000002013 00000 n 
+0000002256 00000 n 
+0000002445 00000 n 
+0000002654 00000 n 
+0000002782 00000 n 
+0000002948 00000 n 
+0000003045 00000 n 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000003163 00000 n 
+0000003245 00000 n 
+0000003380 00000 n 
+0000003492 00000 n 
+trailer <<
+  /Root 1 0 R
+  /Size 24
+>>
+startxref
+3603
+%%EOF

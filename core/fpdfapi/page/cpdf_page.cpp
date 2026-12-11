@@ -98,12 +98,12 @@ bool CPDF_Page::IsPage() const {
   return true;
 }
 
-void CPDF_Page::ParseContent() {
+void CPDF_Page::ParseContent(fxcrt::WorkMeter* work) {
   if (GetParseState() == ParseState::kParsed) {
     return;
   }
 
-  fxcrt::WorkMeter::Scope work(&load_work_);
+  fxcrt::WorkMeter::Scope scope(work ? work : &load_work_);
   if (GetParseState() == ParseState::kNotParsed) {
     StartParse(std::make_unique<CPDF_ContentParser>(this));
   }

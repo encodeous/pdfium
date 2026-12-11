@@ -2414,8 +2414,12 @@ TEST_F(FPDFViewEmbedderTest, PageWorkLimits) {
   const FPDF_PAGE_WORK_LIMITS kWithin = {1, 1000, 1000, 100000, 1000, 1000000,
                                          1000};
   // AGG counts each dash as a point, and Skia does not.
+#if defined(PDF_USE_SKIA)
   const int dashes = CFX_GEModule::IsSkiaRenderer() ? FPDF_PAGE_WORK_NONE
                                                     : FPDF_PAGE_WORK_POINTS;
+#else
+  const int dashes = FPDF_PAGE_WORK_POINTS;
+#endif  // defined(PDF_USE_SKIA)
   struct Case {
     unsigned long long FPDF_PAGE_WORK_LIMITS::* limit;
     unsigned long long value;
@@ -2506,6 +2510,19 @@ TEST_F(FPDFViewEmbedderTest, PageWorkLimits) {
     EXPECT_FALSE(ScopedFPDFBitmap(FPDFPageObj_GetRenderedFillPattern(
         document(), FPDFPage_GetObject(tiled, 0))));
     UnloadPage(tiled);
+  }
+
+  // With no limit on the page, the default checks each count alone. It never
+  // ends the 1,067 dashes of the one segment of page 8, which pass its points.
+  {
+    ASSERT_TRUE(FPDF_SetPageWorkLimits(document(), nullptr));
+    FPDF_PAGE dashed = LoadPage(8);
+    ASSERT_TRUE(dashed);
+    const std::string full = HashBitmap(RenderLoadedPage(dashed).get());
+    ASSERT_TRUE(FPDF_SetDefaultWorkLimits(&kWithin));
+    EXPECT_EQ(full, HashBitmap(RenderLoadedPage(dashed).get()));
+    ASSERT_TRUE(FPDF_SetDefaultWorkLimits(nullptr));
+    UnloadPage(dashed);
   }
 
   // A progressive render counts its start and each step together.

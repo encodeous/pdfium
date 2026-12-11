@@ -157,6 +157,11 @@ class EmbedderTest : public ::testing::Test,
     ~ScopedSavedPage();
   };
 
+  // The work limits that Paperlark sets as the default and for each document.
+  // Each test runs with them under --work-limits.
+  static constexpr FPDF_PAGE_WORK_LIMITS kWorkLimits = {
+      1, 1 << 19, 1 << 22, 32 << 20, 320 << 20, 1 << 30, 1 << 20};
+
   EmbedderTest();
   ~EmbedderTest() override;
 

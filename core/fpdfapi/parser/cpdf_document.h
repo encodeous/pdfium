@@ -7,7 +7,9 @@
 #ifndef CORE_FPDFAPI_PARSER_CPDF_DOCUMENT_H_
 #define CORE_FPDFAPI_PARSER_CPDF_DOCUMENT_H_
 
+#include <atomic>
 #include <memory>
+#include <mutex>
 #include <set>
 #include <utility>
 #include <vector>
@@ -111,7 +113,12 @@ class CPDF_Document : public Observable,
 
   int GetPageCount() const;
   bool IsPageLoaded(int iPage) const;
+  // Finds the dictionary of a page with a walk of the page tree, which writes
+  // to the document: it makes each item of /Kids indirect, and fixes /Type.
   RetainPtr<const CPDF_Dictionary> GetPageDictionary(int iPage);
+  // The dictionary of a page that a walk found before, or null. It writes
+  // nothing, so threads call it at once.
+  RetainPtr<CPDF_Dictionary> GetFoundPageDictionary(int iPage);
   RetainPtr<CPDF_Dictionary> GetMutablePageDictionary(int iPage);
   int GetPageIndex(uint32_t objnum);
   // When `get_owner_perms` is true, returns full permissions if unlocked by
@@ -237,6 +244,7 @@ class CPDF_Document : public Observable,
 
   std::unique_ptr<CPDF_Parser> parser_;
   RetainPtr<CPDF_Dictionary> root_dict_;
+  std::mutex info_lock_;  // Covers the load of `info_dict_` in GetInfo().
   RetainPtr<CPDF_Dictionary> info_dict_;
 
   // Vector to keep track of the current position in the page tree. The index
@@ -253,7 +261,7 @@ class CPDF_Document : public Observable,
   fxcrt::WorkMeter::Limits page_work_limits_ = {};
   fxcrt::WorkMeter work_{fxcrt::WorkMeter::Mode::kEach};
   int next_page_to_traverse_ = 0;
-  uint32_t parsed_page_count_ = 0;
+  std::atomic<uint32_t> parsed_page_count_ = 0;
 
   std::unique_ptr<RenderDataIface> const doc_render_;
   // Must be after `doc_render_`.

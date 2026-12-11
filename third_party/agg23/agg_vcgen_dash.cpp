@@ -35,7 +35,7 @@ namespace {
 // a dash of at most half the spacing of floats near `dist` can move nothing,
 // and a longer one moves at least half its length. With no dash that moves,
 // the dashes never end. The vertices of the dashes count as points of the
-// meter, so that fine dashes stay within the limit of points. Each cycle of
+// call, so that fine dashes stay within the limit of points. Each cycle of
 // the dashes moves at least half the length of the dashes that move. Returns
 // false past the limit, or on a cancel.
 bool DashSegment(float dist, const float* dashes, unsigned num_dashes)
@@ -51,7 +51,7 @@ bool DashSegment(float dist, const float* dashes, unsigned num_dashes)
         return false;
     }
     const double count = std::ceil(dist / moved * num_dashes);
-    return fxcrt::WorkMeter::Count(
+    return fxcrt::WorkMeter::CountOwn(
         fxcrt::WorkMeter::kPoints, pdfium::saturated_cast<uint64_t>(count) + 1);
 }
 }  // namespace

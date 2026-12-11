@@ -8,9 +8,8 @@
 // initialize the library, load documents, and render pages, amongst other
 // things.
 //
-// NOTE: None of the PDFium APIs are thread-safe. They expect to be called
-// from a single thread. Barring that, embedders are required to ensure (via
-// a mutex or similar) that only a single PDFium call can be made at a time.
+// NOTE: PDFium calls run on one thread at a time, or under the rules of
+// fpdf_threads.h, which let several threads use one document.
 //
 // NOTE: External docs refer to this file as "fpdfview.h", so do not rename
 // despite lack of consistency with other public files.

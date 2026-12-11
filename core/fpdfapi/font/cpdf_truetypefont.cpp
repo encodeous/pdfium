@@ -55,6 +55,7 @@ void CPDF_TrueTypeFont::LoadGlyphMap() {
   if (!face) {
     return;
   }
+  std::scoped_lock session(face->lock());
 
   const FontEncoding base_encoding = DetermineEncoding();
   if ((IsWinAnsiOrMacRomanEncoding(base_encoding) && char_names_.empty()) ||

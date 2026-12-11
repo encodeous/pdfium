@@ -113,7 +113,7 @@ class CPDF_InteractiveForm {
   CPDF_FormControl* AddControl(CPDF_FormField* field,
                                RetainPtr<CPDF_Dictionary> widget_dict);
 
-  static bool s_bUpdateAP;
+  static thread_local bool s_bUpdateAP;
 
   ByteString encoding_;
   UnownedPtr<CPDF_Document> const document_;

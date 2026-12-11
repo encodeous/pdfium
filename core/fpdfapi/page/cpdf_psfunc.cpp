@@ -8,6 +8,7 @@
 
 #include "core/fpdfapi/parser/cpdf_stream.h"
 #include "core/fpdfapi/parser/cpdf_stream_acc.h"
+#include "core/fxcrt/work_meter.h"
 
 CPDF_PSFunc::CPDF_PSFunc() : CPDF_Function(Type::kType4PostScript) {}
 
@@ -22,16 +23,17 @@ bool CPDF_PSFunc::v_Init(const CPDF_Object* pObj, VisitedSet* pVisited) {
 
 bool CPDF_PSFunc::v_Call(pdfium::span<const float> inputs,
                          pdfium::span<float> results) const {
-  ps_.Reset();
+  CPDF_PSEngine stack;
   for (uint32_t i = 0; i < inputs_; i++) {
-    ps_.Push(inputs[i]);
+    stack.Push(inputs[i]);
   }
-  ps_.Execute();
-  if (ps_.GetStackSize() < outputs_) {
+  // A stop leaves the stack as the run left it, which is not the result.
+  if ((!ps_.ExecuteOn(&stack) && fxcrt::WorkMeter::Stopped()) ||
+      stack.GetStackSize() < outputs_) {
     return false;
   }
   for (uint32_t i = 0; i < outputs_; i++) {
-    results[outputs_ - i - 1] = ps_.Pop();
+    results[outputs_ - i - 1] = stack.Pop();
   }
   return true;
 }

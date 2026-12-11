@@ -1259,7 +1259,7 @@ RetainPtr<CPDF_Font> CPDF_StreamContentParser::FindFont(
   if (font) {
     // Save `name` for later retrieval by the CPDF_TextObject that uses the
     // font.
-    font->SetResourceName(name);
+    font_names_[font] = name;
     if (font->IsType3Font()) {
       font->AsType3Font()->SetPageResources(resources_.Get());
       font->AsType3Font()->CheckType3FontMetrics();
@@ -1352,7 +1352,10 @@ void CPDF_StreamContentParser::AddTextObject(
                           : cur_states_->text_state().GetTextMode();
   {
     auto pText = std::make_unique<CPDF_TextObject>(GetCurrentStreamIndex());
-    pText->SetResourceName(font->GetResourceName());
+    auto name = font_names_.find(font);
+    if (name != font_names_.end()) {
+      pText->SetResourceName(name->second);
+    }
     SetGraphicStates(pText.get(), true, true, true);
     if (TextRenderingModeIsStrokeMode(text_mode)) {
       const CFX_Matrix& ctm = cur_states_->current_transformation_matrix();
@@ -1664,6 +1667,7 @@ uint32_t CPDF_StreamContentParser::Parse(
     uint32_t max_cost,
     const std::vector<uint32_t>& stream_start_offsets) {
   DCHECK_LT(start_offset, pData.size());
+  CPDF_Type3Font::ScopedContentResources type3_resources(resources_);
 
   // Parsing will be done from within |pDataStart|.
   pdfium::span<const uint8_t> pDataStart = pData.subspan(start_offset);

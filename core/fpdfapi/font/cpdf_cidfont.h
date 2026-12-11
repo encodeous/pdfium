@@ -90,6 +90,7 @@ class CPDF_CIDFont final : public CPDF_Font {
   RetainPtr<const CPDF_CMap> cmap_;
   UnownedPtr<const CPDF_CID2UnicodeMap> cid2unicode_map_;
   RetainPtr<CPDF_StreamAcc> stream_acc_;
+  // Built under the lock of the face, which each user holds.
   std::unique_ptr<CFX_CTTGSUBTable> ttg_subtable_;
   CIDFontType font_type_ = CIDFontType::kTrueType;
   bool cid_is_gid_ = false;

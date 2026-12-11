@@ -10,6 +10,7 @@
 #include <stdint.h>
 
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <vector>
 
@@ -146,8 +147,8 @@ class CFX_Font {
 #endif
 
  private:
-  RetainPtr<CFX_GlyphCache> GetOrCreateGlyphCache() const;
-  void ClearGlyphCache();
+  // Threads get the cache at once. It stays while the font lives.
+  CFX_GlyphCache* GetOrCreateGlyphCache() const;
   ByteString GetFamilyNameOrUntitled() const;
 
   // `font_data_owner_` and `font_data_allocation_` must outlive `face_` and
@@ -155,6 +156,7 @@ class CFX_Font {
   RetainPtr<Retainable> font_data_owner_;
   DataVector<uint8_t> font_data_allocation_;
   mutable RetainPtr<CFX_Face> face_;
+  mutable std::once_flag glyph_cache_once_;
   mutable RetainPtr<CFX_GlyphCache> glyph_cache_;
   std::unique_ptr<CFX_SubstFont> subst_font_;
   pdfium::raw_span<const uint8_t> font_data_;

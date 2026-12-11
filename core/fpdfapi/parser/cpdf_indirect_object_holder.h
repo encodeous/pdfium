@@ -9,7 +9,9 @@
 
 #include <stdint.h>
 
+#include <atomic>
 #include <map>
+#include <mutex>
 #include <type_traits>
 #include <utility>
 
@@ -72,6 +74,14 @@ class CPDF_IndirectObjectHolder {
   const_iterator begin() const { return indirect_objs_.begin(); }
   const_iterator end() const { return indirect_objs_.end(); }
 
+  // Threads read the objects at once. One thread at a time parses or adds an
+  // object, and it holds this lock from the miss of an object to its
+  // publication, so a parse in flight is always on the thread that finds it.
+  // The lock is recursive, because a parse resolves references, such as a
+  // /Length. A parse takes no lock of a font, a face or the font mapper, so
+  // a thread that holds one of those can parse.
+  std::recursive_mutex& parse_lock() { return parse_lock_; }
+
  protected:
   virtual RetainPtr<CPDF_Object> ParseIndirectObject(uint32_t objnum);
 
@@ -81,7 +91,10 @@ class CPDF_IndirectObjectHolder {
   const CPDF_Object* GetIndirectObjectInternal(uint32_t objnum) const;
   CPDF_Object* GetOrParseIndirectObjectInternal(uint32_t objnum);
 
-  uint32_t last_obj_num_ = 0;
+  std::atomic<uint32_t> last_obj_num_ = 0;
+  std::recursive_mutex parse_lock_;
+  // Covers `indirect_objs_`. Nothing holds it across a parse.
+  mutable std::mutex map_lock_;
   std::map<uint32_t, RetainPtr<CPDF_Object>> indirect_objs_;
   WeakPtr<ByteStringPool> byte_string_pool_;
 };

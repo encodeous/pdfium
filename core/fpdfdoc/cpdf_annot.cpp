@@ -27,6 +27,7 @@
 #include "core/fpdfdoc/cpdf_generateap.h"
 #include "core/fxcrt/check.h"
 #include "core/fxcrt/check_op.h"
+#include "core/fxcrt/locked_map.h"
 #include "core/fxcrt/work_meter.h"
 #include "core/fxge/cfx_fillrenderoptions.h"
 #include "core/fxge/cfx_graphstatedata.h"
@@ -48,8 +49,9 @@ CPDF_Form* AnnotGetMatrix(CPDF_Page* pPage,
                           CPDF_Annot* pAnnot,
                           CPDF_Annot::AppearanceMode mode,
                           const CFX_Matrix& mtUser2Device,
-                          CFX_Matrix* matrix) {
-  CPDF_Form* pForm = pAnnot->GetAPForm(pPage, mode);
+                          CFX_Matrix* matrix,
+                          std::unique_ptr<CPDF_Form>* own = nullptr) {
+  CPDF_Form* pForm = pAnnot->GetAPForm(pPage, mode, own);
   if (!pForm) {
     return nullptr;
   }
@@ -219,15 +221,19 @@ RetainPtr<CPDF_Stream> GetAnnotAPNoFallback(CPDF_Dictionary* pAnnotDict,
   return GetAnnotAPInternal(pAnnotDict, eMode, false);
 }
 
-CPDF_Form* CPDF_Annot::GetAPForm(CPDF_Page* pPage, AppearanceMode mode) {
+CPDF_Form* CPDF_Annot::GetAPForm(CPDF_Page* pPage,
+                                 AppearanceMode mode,
+                                 std::unique_ptr<CPDF_Form>* own) {
   RetainPtr<CPDF_Stream> pStream = GetAnnotAP(annot_dict_.Get(), mode);
   if (!pStream) {
     return nullptr;
   }
 
-  auto it = ap_map_.find(pStream);
-  if (it != ap_map_.end()) {
-    return it->second.get();
+  if (CPDF_Form* found = fxcrt::FindLocked(ap_lock_, ap_map_, pStream)) {
+    return found;
+  }
+  if (!own && fxcrt::WorkMeter::Sharing()) {
+    return nullptr;
   }
 
   auto pNewForm = std::make_unique<CPDF_Form>(
@@ -237,10 +243,18 @@ CPDF_Form* CPDF_Annot::GetAPForm(CPDF_Page* pPage, AppearanceMode mode) {
   if (fxcrt::WorkMeter::Stopped()) {
     return nullptr;
   }
+  if (own) {
+    *own = std::move(pNewForm);
+    return own->get();
+  }
+  return fxcrt::KeepFirst(ap_lock_, ap_map_, pStream, std::move(pNewForm));
+}
 
-  CPDF_Form* pResult = pNewForm.get();
-  ap_map_[pStream] = std::move(pNewForm);
-  return pResult;
+void CPDF_Annot::SetOpenState(bool bOpenState) {
+  open_state_ = bOpenState;
+  if (bOpenState) {
+    GenerateAPIfNeeded();
+  }
 }
 
 void CPDF_Annot::SetPopupAnnotOpenState(bool bOpenState) {
@@ -483,7 +497,9 @@ bool CPDF_Annot::DrawAppearance(CPDF_Page* pPage,
   GenerateAPIfNeeded();
 
   CFX_Matrix matrix;
-  CPDF_Form* pForm = AnnotGetMatrix(pPage, this, mode, mtUser2Device, &matrix);
+  std::unique_ptr<CPDF_Form> own;
+  CPDF_Form* pForm =
+      AnnotGetMatrix(pPage, this, mode, mtUser2Device, &matrix, &own);
   if (!pForm) {
     return false;
   }
@@ -499,7 +515,8 @@ bool CPDF_Annot::DrawAppearance(CPDF_Page* pPage,
 bool CPDF_Annot::DrawInContext(CPDF_Page* pPage,
                                CPDF_RenderContext* context,
                                const CFX_Matrix& mtUser2Device,
-                               AppearanceMode mode) {
+                               AppearanceMode mode,
+                               bool generate_ap) {
   if (!ShouldDrawAnnotation()) {
     return false;
   }
@@ -509,7 +526,9 @@ bool CPDF_Annot::DrawInContext(CPDF_Page* pPage,
   // to not "generate" its AP.
   // If for a reason the object is no longer hidden, but still does not have
   // its "AP" generated, generate it now.
-  GenerateAPIfNeeded();
+  if (generate_ap) {
+    GenerateAPIfNeeded();
+  }
 
   CFX_Matrix matrix;
   CPDF_Form* pForm = AnnotGetMatrix(pPage, this, mode, mtUser2Device, &matrix);

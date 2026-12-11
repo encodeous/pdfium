@@ -108,6 +108,7 @@ void CPDF_Type1Font::LoadGlyphMap() {
   if (!face) {
     return;
   }
+  std::scoped_lock session(face->lock());
 
   // Fork: no Core Graphics font. The glyph names map through FreeType as on
   // the other platforms, and on Apple `ext_gid_` copies `glyph_index_`.

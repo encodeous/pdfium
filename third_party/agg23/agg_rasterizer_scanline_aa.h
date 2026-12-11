@@ -37,6 +37,7 @@
 #include "agg_render_scanlines.h"
 #include "core/fxcrt/fx_coordinates.h"
 #include "core/fxcrt/fx_memory.h"
+#include "core/fxcrt/work_meter.h"
 
 namespace pdfium
 {
@@ -397,8 +398,13 @@ public:
         float x;
         float y;
         unsigned cmd;
+        unsigned count = 0;
         vs.rewind(path_id);
         while(!is_stop(cmd = vs.vertex(&x, &y))) {
+            // A cancel ends the path, and the call draws no more.
+            if ((++count & 1023) == 0 && fxcrt::WorkMeter::Cancelled()) {
+                return;
+            }
             add_vertex(x, y, cmd);
         }
     }
@@ -408,8 +414,13 @@ public:
         float x;
         float y;
         unsigned cmd;
+        unsigned count = 0;
         vs.rewind(path_id);
         while(!is_stop(cmd = vs.vertex(&x, &y))) {
+          // A cancel ends the path, and the call draws no more.
+          if ((++count & 1023) == 0 && fxcrt::WorkMeter::Cancelled()) {
+            return;
+          }
           if (pMatrix) {
             CFX_PointF ret = pMatrix->Transform(CFX_PointF(x, y));
             x = ret.x;

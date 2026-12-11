@@ -609,7 +609,7 @@ CPDF_InteractiveForm::CPDF_InteractiveForm(CPDF_Document* document)
 
 CPDF_InteractiveForm::~CPDF_InteractiveForm() = default;
 
-bool CPDF_InteractiveForm::s_bUpdateAP = true;
+thread_local bool CPDF_InteractiveForm::s_bUpdateAP = true;
 
 // static
 bool CPDF_InteractiveForm::IsUpdateAPEnabled() {
