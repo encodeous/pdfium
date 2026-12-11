@@ -18,11 +18,13 @@
 #include "core/fpdfapi/parser/cpdf_document.h"
 #include "core/fpdfapi/parser/cpdf_stream.h"
 #include "core/fpdfapi/render/cpdf_renderoptions.h"
+#include "core/fpdfdoc/cpdf_annot.h"
 #include "core/fpdfdoc/cpdf_formcontrol.h"
 #include "core/fpdfdoc/cpdf_formfield.h"
 #include "core/fpdfdoc/cpdf_interactiveform.h"
 #include "core/fxcrt/cfx_bidi_resolver.h"
 #include "core/fxcrt/notreached.h"
+#include "core/fxcrt/work_meter.h"
 #include "core/fxge/cfx_gemodule.h"
 #include "core/fxge/cfx_renderdevice.h"
 #include "core/fxge/dib/cfx_dibitmap.h"
@@ -32,6 +34,7 @@
 #include "fpdfsdk/cpdfsdk_interactiveform.h"
 #include "fpdfsdk/cpdfsdk_pageview.h"
 #include "fpdfsdk/cpdfsdk_widget.h"
+#include "public/fpdf_threads.h"
 #include "public/fpdfview.h"
 
 #ifdef PDF_ENABLE_XFA
@@ -206,7 +209,7 @@ using BitmapOrCanvas = std::variant<CFX_DIBitmap*, SkCanvas*>;
 using BitmapOrCanvas = std::variant<CFX_DIBitmap*>;
 #endif
 
-// `dest` must be non-null.
+// `dest` must be non-null. With a `meter`, the draw only finds the page view.
 void FFLCommon(FPDF_FORMHANDLE hHandle,
                FPDF_PAGE fpdf_page,
                BitmapOrCanvas dest,
@@ -215,7 +218,8 @@ void FFLCommon(FPDF_FORMHANDLE hHandle,
                int size_x,
                int size_y,
                int rotate,
-               int flags) {
+               int flags,
+               fxcrt::WorkMeter* meter = nullptr) {
   if (!hHandle) {
     return;
   }
@@ -245,8 +249,15 @@ void FFLCommon(FPDF_FORMHANDLE hHandle,
 #endif
   }
 
+  CPDF_Page* pdf_page = pPage->AsPDFPage();
+  fxcrt::WorkMeter::Scope work(
+      meter ? meter : (pdf_page ? pdf_page->StartRenderWork() : nullptr));
   CPDF_Document* pPDFDoc = pPage->GetDocument();
-  CPDFSDK_PageView* pPageView = FormHandleToPageView(hHandle, fpdf_page);
+  CPDFSDK_FormFillEnvironment* env =
+      CPDFSDKFormFillEnvironmentFromFPDFFormHandle(hHandle);
+  CPDFSDK_PageView* pPageView =
+      !meter ? FormHandleToPageView(hHandle, fpdf_page)
+             : (env ? env->GetPageView(pPage) : nullptr);
 
   const FX_RECT rect(start_x, start_y, start_x + size_x, start_y + size_y);
   CFX_Matrix matrix = pPage->GetDisplayMatrixForRect(rect, rotate);
@@ -792,6 +803,35 @@ FPDF_EXPORT void FPDF_CALLCONV FPDF_FFLDraw(FPDF_FORMHANDLE hHandle,
             flags);
 }
 
+FPDF_EXPORT FPDF_BOOL FPDF_CALLCONV
+FPDF_FFLDrawWithWork(FPDF_FORMHANDLE hHandle,
+                     FPDF_BITMAP bitmap,
+                     FPDF_PAGE page,
+                     int start_x,
+                     int start_y,
+                     int size_x,
+                     int size_y,
+                     int rotate,
+                     int flags,
+                     FPDF_WORK work) {
+  CPDF_Page* pdf_page = CPDFPageFromFPDFPage(page);
+  CFX_DIBitmap* cbitmap = CFXDIBitmapFromFPDFBitmap(bitmap);
+  fxcrt::WorkMeter* meter = WorkMeterFromFPDFWork(work);
+  if (!pdf_page || !cbitmap || !meter) {
+    return false;
+  }
+  fxcrt::WorkMeter::Shared shared(meter,
+                                  pdf_page->GetDocument()->page_work_limits(),
+                                  pdf_page->draw_tally());
+#if defined(PDF_USE_SKIA)
+  CFX_DIBitmap::ScopedPremultiplier scoped_premultiplier(
+      pdfium::WrapRetain(cbitmap));
+#endif
+  FFLCommon(hHandle, page, cbitmap, start_x, start_y, size_x, size_y, rotate,
+            flags, meter);
+  return !meter->cancelled() && !meter->stopped_by();
+}
+
 #if defined(PDF_USE_SKIA)
 FPDF_EXPORT void FPDF_CALLCONV FPDF_FFLDrawSkia(FPDF_FORMHANDLE hHandle,
                                                 FPDF_SKIA_CANVAS canvas,
@@ -857,8 +897,23 @@ FPDF_EXPORT void FPDF_CALLCONV FORM_OnAfterLoadPage(FPDF_PAGE page,
     return;
   }
 
-  if (CPDFSDK_PageView* pPageView = FormHandleToPageView(hHandle, page)) {
-    pPageView->SetValid(true);
+  CPDF_Page* pdf_page = CPDFPageFromFPDFPage(page);
+  fxcrt::WorkMeter::Scope work(pdf_page ? pdf_page->load_work() : nullptr);
+  CPDFSDK_PageView* pPageView = FormHandleToPageView(hHandle, page);
+  if (!pPageView) {
+    return;
+  }
+  pPageView->SetValid(true);
+  if (!pdf_page) {
+    return;
+  }
+  // The draws with a work keep no appearance, so the call parses each
+  // appearance that they draw, under one budget.
+  fxcrt::WorkMeter::Scope parse(pdf_page->StartRenderWork());
+  for (CPDFSDK_Annot* annot : pPageView->GetAnnotList()) {
+    if (CPDF_Annot* pdf_annot = annot->GetPDFAnnot()) {
+      pdf_annot->GetAPForm(pdf_page, CPDF_Annot::AppearanceMode::kNormal);
+    }
   }
 }
 

@@ -14,6 +14,7 @@
 #include <ft2build.h>
 
 #include <memory>
+#include <mutex>
 
 #include "core/fxcrt/span.h"
 
@@ -27,8 +28,13 @@
 
 using FXFT_LibraryRec = struct FT_LibraryRec_;
 
+// FreeType lets one thread at a time make or free a face of a library. Hold
+// this lock for FT_New_Memory_Face() and FT_Done_Face(), and take no other
+// lock inside it.
+std::mutex& FreeTypeLibraryLock();
+
 struct FXFTFaceRecDeleter {
-  inline void operator()(FT_FaceRec* pRec) { FT_Done_Face(pRec); }
+  void operator()(FT_FaceRec* pRec);
 };
 
 struct FXFTLibraryRecDeleter {

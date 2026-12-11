@@ -10,6 +10,7 @@
 #include <stdint.h>
 
 #include <memory>
+#include <mutex>
 #include <vector>
 
 #include "core/fpdfapi/page/cpdf_page.h"
@@ -120,6 +121,9 @@ class CPDFSDK_PageView final : public CPDF_Page::View {
                    Mask<FWL_EVENTFLAG> nFlags);
   void ExitWidget(bool callExitCallback, Mask<FWL_EVENTFLAG> nFlags);
 
+  // The draws of the view take turns: they set `matrix_`, and copy observed
+  // pointers to the annotations. A draw that waits sees its cancel.
+  std::timed_mutex draw_lock_;
   CFX_Matrix matrix_;
   UnownedPtr<IPDF_Page> const page_;
   std::unique_ptr<CPDF_AnnotList> annot_list_;

@@ -18,6 +18,7 @@
 #include "core/fxcrt/autorestorer.h"
 #include "core/fxcrt/check.h"
 #include "core/fxcrt/fx_system.h"
+#include "core/fxcrt/work_meter.h"
 
 namespace {
 
@@ -92,8 +93,65 @@ bool CPDF_Type3Font::Load() {
   return true;
 }
 
+CPDF_Type3Font::ScopedContentResources::ScopedContentResources(
+    RetainPtr<CPDF_Dictionary> resources)
+    : resources_(std::move(resources)), previous_(content_resources_) {
+  content_resources_ = resources_.Get();
+}
+
+CPDF_Type3Font::ScopedContentResources::~ScopedContentResources() {
+  content_resources_ = previous_;
+}
+
 void CPDF_Type3Font::CheckType3FontMetrics() {
-  CheckFontMetrics();
+  FX_RECT bbox;
+  int ascent;
+  int descent;
+  {
+    std::scoped_lock lock(lock_);
+    if (metrics_checked_) {
+      return;
+    }
+    bbox = font_bbox_;
+    ascent = ascent_;
+    descent = descent_;
+  }
+  // As CPDF_Font::CheckFontMetrics() for a font with no face. The glyphs load
+  // with no lock held, because a glyph can use another Type 3 font, and the
+  // first thread to end sets the metrics.
+  if (bbox.left == 0 && bbox.top == 0 && bbox.right == 0 && bbox.bottom == 0) {
+    bool first = true;
+    for (int i = 0; i < 256; i++) {
+      FX_RECT rect = GetCharBBox(i);
+      if (rect.left == rect.right) {
+        continue;
+      }
+      if (first) {
+        bbox = rect;
+        first = false;
+      } else {
+        bbox.left = std::min(bbox.left, rect.left);
+        bbox.top = std::max(bbox.top, rect.top);
+        bbox.right = std::max(bbox.right, rect.right);
+        bbox.bottom = std::min(bbox.bottom, rect.bottom);
+      }
+    }
+  }
+  if (ascent == 0 && descent == 0) {
+    FX_RECT rect = GetCharBBox('A');
+    ascent = rect.bottom == rect.top ? bbox.top : rect.top;
+    rect = GetCharBBox('g');
+    descent = rect.bottom == rect.top ? bbox.bottom : rect.bottom;
+  }
+  std::scoped_lock lock(lock_);
+  // A stop can leave out glyphs, so the metrics wait for a whole load.
+  if (metrics_checked_ || fxcrt::WorkMeter::Stopped()) {
+    return;
+  }
+  font_bbox_ = bbox;
+  ascent_ = ascent;
+  descent_ = descent;
+  metrics_checked_ = true;
 }
 
 CPDF_Type3Char* CPDF_Type3Font::LoadChar(uint32_t charcode) {
@@ -101,9 +159,15 @@ CPDF_Type3Char* CPDF_Type3Font::LoadChar(uint32_t charcode) {
     return nullptr;
   }
 
-  auto it = cache_map_.find(charcode);
-  if (it != cache_map_.end()) {
-    return it->second.get();
+  RetainPtr<CPDF_Dictionary> page_resources;
+  {
+    std::scoped_lock lock(lock_);
+    auto it = cache_map_.find(charcode);
+    if (it != cache_map_.end()) {
+      return it->second.get();
+    }
+    page_resources = content_resources_ ? pdfium::WrapRetain(content_resources_)
+                                        : page_resources_;
   }
 
   const char* name = GetAdobeCharName(base_encoding_, char_names_, charcode);
@@ -122,26 +186,33 @@ CPDF_Type3Char* CPDF_Type3Font::LoadChar(uint32_t charcode) {
   }
 
   std::unique_ptr<CPDF_Font::FormIface> pForm = form_factory_->CreateForm(
-      document_, font_resources_ ? font_resources_ : page_resources_, pStream);
+      document_, font_resources_ ? font_resources_ : page_resources, pStream);
 
   auto pNewChar = std::make_unique<CPDF_Type3Char>();
 
-  // This can trigger recursion into this method. The content of |cache_map_|
-  // can change as a result. Thus after it returns, check the cache again for
-  // a cache hit.
+  // This can trigger recursion into this method, and another thread can load
+  // the same char. Thus after it returns, check the cache again for a cache
+  // hit.
   {
     AutoRestorer<int> restorer(&char_loading_depth_);
     char_loading_depth_++;
     pForm->ParseContentForType3Char(pNewChar.get());
   }
-  it = cache_map_.find(charcode);
-  if (it != cache_map_.end()) {
-    return it->second.get();
-  }
-
   pNewChar->Transform(pForm.get(), font_matrix_);
   if (pForm->HasPageObjects()) {
     pNewChar->SetForm(std::move(pForm));
+  }
+  // A render reads the char and changes it no more.
+  pNewChar->LoadBitmapFromSoleImageOfForm();
+
+  std::scoped_lock lock(lock_);
+  auto it = cache_map_.find(charcode);
+  if (it != cache_map_.end()) {
+    return it->second.get();
+  }
+  // A glyph that the work limits cut is not kept.
+  if (fxcrt::WorkMeter::Stopped()) {
+    return nullptr;
   }
 
   CPDF_Type3Char* pCachedChar = pNewChar.get();

@@ -47,6 +47,7 @@
 #include "core/fxcrt/scoped_set_insertion.h"
 #include "core/fxcrt/span.h"
 #include "core/fxcrt/stl_util.h"
+#include "core/fxcrt/work_meter.h"
 #include "core/fxge/cfx_graphstate.h"
 #include "core/fxge/cfx_graphstatedata.h"
 
@@ -629,6 +630,11 @@ void CPDF_StreamContentParser::Handle_BeginMarkedContent_Dictionary() {
   }
 
   ByteString tag = GetString(1);
+  // Each nested mark copies the marks around it.
+  if (!fxcrt::WorkMeter::Count(fxcrt::WorkMeter::kObjects,
+                               content_marks_stack_.size())) {
+    return;
+  }
   std::unique_ptr<CPDF_ContentMarks> new_marks =
       content_marks_stack_.top()->Clone();
 
@@ -709,6 +715,11 @@ void CPDF_StreamContentParser::Handle_BeginImage() {
 }
 
 void CPDF_StreamContentParser::Handle_BeginMarkedContent() {
+  // Each nested mark copies the marks around it.
+  if (!fxcrt::WorkMeter::Count(fxcrt::WorkMeter::kObjects,
+                               content_marks_stack_.size())) {
+    return;
+  }
   std::unique_ptr<CPDF_ContentMarks> new_marks =
       content_marks_stack_.top()->Clone();
   new_marks->AddMark(GetString(0));
@@ -1044,6 +1055,10 @@ void CPDF_StreamContentParser::Handle_EndPath() {
 }
 
 void CPDF_StreamContentParser::Handle_SaveGraphState() {
+  // Each saved state is a copy of the states, as large as an object.
+  if (!fxcrt::WorkMeter::Count(fxcrt::WorkMeter::kObjects, 1)) {
+    return;
+  }
   state_stack_.push_back(std::make_unique<CPDF_AllStates>(*cur_states_));
 }
 
@@ -1244,7 +1259,7 @@ RetainPtr<CPDF_Font> CPDF_StreamContentParser::FindFont(
   if (font) {
     // Save `name` for later retrieval by the CPDF_TextObject that uses the
     // font.
-    font->SetResourceName(name);
+    font_names_[font] = name;
     if (font->IsType3Font()) {
       font->AsType3Font()->SetPageResources(resources_.Get());
       font->AsType3Font()->CheckType3FontMetrics();
@@ -1337,7 +1352,10 @@ void CPDF_StreamContentParser::AddTextObject(
                           : cur_states_->text_state().GetTextMode();
   {
     auto pText = std::make_unique<CPDF_TextObject>(GetCurrentStreamIndex());
-    pText->SetResourceName(font->GetResourceName());
+    auto name = font_names_.find(font);
+    if (name != font_names_.end()) {
+      pText->SetResourceName(name->second);
+    }
     SetGraphicStates(pText.get(), true, true, true);
     if (TextRenderingModeIsStrokeMode(text_mode)) {
       const CFX_Matrix& ctm = cur_states_->current_transformation_matrix();
@@ -1349,6 +1367,8 @@ void CPDF_StreamContentParser::AddTextObject(
       text_ctm[3] = ctm.d;
     }
     pText->SetSegments(strings, kernings);
+    fxcrt::WorkMeter::Count(fxcrt::WorkMeter::kPoints,
+                            pText->GetCharCodes().size());
     pText->SetPosition(mt_content_to_user_.Transform(
         cur_states_->GetTransformedTextPosition()));
 
@@ -1576,7 +1596,9 @@ void CPDF_StreamContentParser::AddPathObject(
   CFX_FillRenderOptions::FillType path_clip_type = path_clip_type_;
   path_clip_type_ = CFX_FillRenderOptions::FillType::kNoFill;
 
-  if (path_points.empty()) {
+  if (path_points.empty() ||
+      !fxcrt::WorkMeter::Count(fxcrt::WorkMeter::kPoints,
+                               path_points.size())) {
     return;
   }
 
@@ -1645,6 +1667,7 @@ uint32_t CPDF_StreamContentParser::Parse(
     uint32_t max_cost,
     const std::vector<uint32_t>& stream_start_offsets) {
   DCHECK_LT(start_offset, pData.size());
+  CPDF_Type3Font::ScopedContentResources type3_resources(resources_);
 
   // Parsing will be done from within |pDataStart|.
   pdfium::span<const uint8_t> pDataStart = pData.subspan(start_offset);
@@ -1665,6 +1688,10 @@ uint32_t CPDF_StreamContentParser::Parse(
                                                 document_->GetByteStringPool());
 
   while (true) {
+    // Past the work limits, the rest of the content is skipped.
+    if (fxcrt::WorkMeter::Stopped()) {
+      return fxcrt::CollectionSize<uint32_t>(pDataStart);
+    }
     uint32_t cost = object_holder_->GetPageObjectCount() - init_obj_count;
     if (max_cost && cost >= max_cost) {
       break;

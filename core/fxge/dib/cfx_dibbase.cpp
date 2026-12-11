@@ -22,6 +22,7 @@
 #include "core/fxcrt/span.h"
 #include "core/fxcrt/span_util.h"
 #include "core/fxcrt/stl_util.h"
+#include "core/fxcrt/work_meter.h"
 #include "core/fxcrt/zip.h"
 #include "core/fxge/calculate_pitch.h"
 #include "core/fxge/dib/cfx_bitmapstorer.h"
@@ -734,6 +735,10 @@ RetainPtr<CFX_DIBitmap> CFX_DIBBase::ClipToInternal(
     }
 
     for (int row = rect.top; row < rect.bottom; ++row) {
+      // A cancel ends the copy of a large decode, and the call gets none.
+      if (row % 64 == 0 && fxcrt::WorkMeter::Cancelled()) {
+        return nullptr;
+      }
       const uint8_t* src_scan =
           GetScanline(row).subspan(offset.ValueOrDie()).data();
       uint8_t* dest_scan =

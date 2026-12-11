@@ -9,7 +9,6 @@
 
 #include <stdint.h>
 
-#include "core/fpdfapi/page/cpdf_colorspace.h"
 #include "core/fxcrt/retain_ptr.h"
 #include "core/fxcrt/span.h"
 #include "core/fxcrt/unowned_ptr.h"
@@ -21,7 +20,6 @@ class CPDF_Dictionary;
 class CPDF_Document;
 class CPDF_Page;
 class CPDF_Stream;
-class PauseIndicatorIface;
 class IFX_SeekableReadStream;
 
 class CPDF_Image final : public Retainable {
@@ -43,7 +41,6 @@ class CPDF_Image final : public Retainable {
 
   int32_t GetPixelHeight() const { return height_; }
   int32_t GetPixelWidth() const { return width_; }
-  uint32_t GetMatteColor() const { return matte_color_; }
   bool IsInline() const { return is_inline_; }
   bool IsMask() const { return is_mask_; }
   bool IsInterpol() const { return interpolate_; }
@@ -60,20 +57,6 @@ class CPDF_Image final : public Retainable {
   void WillBeDestroyed();
   bool IsGoingToBeDestroyed() const { return will_be_destroyed_; }
 
-  // Returns whether to Continue() or not.
-  bool StartLoadDIBBase(const CPDF_Dictionary* pFormResource,
-                        const CPDF_Dictionary* pPageResource,
-                        bool bStdCS,
-                        CPDF_ColorSpace::Family GroupFamily,
-                        bool bLoadMask,
-                        const CFX_Size& max_size_required);
-
-  // Returns whether to Continue() or not.
-  bool Continue(PauseIndicatorIface* pPause);
-
-  RetainPtr<CFX_DIBBase> DetachBitmap();
-  RetainPtr<CFX_DIBBase> DetachMask();
-
  private:
   explicit CPDF_Image(CPDF_Document* doc);
   CPDF_Image(CPDF_Document* doc, RetainPtr<CPDF_Stream> pStream);
@@ -86,14 +69,11 @@ class CPDF_Image final : public Retainable {
 
   int32_t height_ = 0;
   int32_t width_ = 0;
-  uint32_t matte_color_ = 0;
   bool is_inline_ = false;
   bool is_mask_ = false;
   bool interpolate_ = false;
   bool will_be_destroyed_ = false;
   UnownedPtr<CPDF_Document> const document_;
-  RetainPtr<CFX_DIBBase> dibbase_;
-  RetainPtr<CFX_DIBBase> mask_;
   RetainPtr<CPDF_Stream> stream_;
   RetainPtr<const CPDF_Dictionary> oc_;
 };

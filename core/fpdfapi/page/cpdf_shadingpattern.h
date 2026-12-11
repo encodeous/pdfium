@@ -10,6 +10,7 @@
 #include <stdint.h>
 
 #include <memory>
+#include <mutex>
 #include <vector>
 
 #include "core/fpdfapi/page/cpdf_colorspace.h"
@@ -74,6 +75,9 @@ class CPDF_ShadingPattern final : public CPDF_Pattern {
                          uint32_t nExpectedNumInputs,
                          uint32_t nExpectedNumOutputs) const;
 
+  // Covers Load(), which pages and renders of one document share. The fields
+  // that it fills change no more after it succeeds.
+  std::mutex lock_;
   ShadingType shading_type_ = kInvalidShading;
   const bool shading_;
   RetainPtr<CPDF_ColorSpace> cs_;

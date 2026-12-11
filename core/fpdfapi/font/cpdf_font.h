@@ -9,7 +9,9 @@
 
 #include <stdint.h>
 
+#include <atomic>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -153,9 +155,6 @@ class CPDF_Font : public Retainable, public Observable {
 
   CFX_Font* GetFontFallback(int position);
 
-  const ByteString& GetResourceName() const { return resource_name_; }
-  void SetResourceName(const ByteString& name) { resource_name_ = name; }
-
  protected:
   CPDF_Font(CPDF_Document* document, RetainPtr<CPDF_Dictionary> font_dict);
   ~CPDF_Font() override;
@@ -172,21 +171,27 @@ class CPDF_Font : public Retainable, public Observable {
 
   virtual bool Load() = 0;
 
-  void LoadUnicodeMap() const;  // logically const only.
-  void LoadFontDescriptor(const CPDF_Dictionary* font_desc);
+  // Returns the /ToUnicode map, or null. Threads that load it at once each
+  // parse it, and the first one publishes it.
+  const CPDF_ToUnicodeMap* GetUnicodeMap() const;
+  void LoadFontDescriptor(const CPDF_Dictionary* font_desc,
+                          bool load_program = true);
   void CheckFontMetrics();
   bool ShouldApplyGlyphSpacingHeuristic(const CFX_Font* current_font,
                                         bool is_vertical_writing) const;
 
   UnownedPtr<CPDF_Document> const document_;
-  ByteString resource_name_;  // The resource name for this font.
   CFX_Font font_;
+  // Covers the tables that a font fills on first use, and `font_fallbacks_`.
+  // A font takes it before the lock of its face.
+  std::mutex lock_;
   std::vector<std::unique_ptr<CFX_Font>> font_fallbacks_;
   RetainPtr<CPDF_StreamAcc> font_file_;
   RetainPtr<CPDF_Dictionary> font_dict_;
   ByteString base_font_name_;
-  mutable std::unique_ptr<CPDF_ToUnicodeMap> to_unicode_map_;
-  mutable bool to_unicode_loaded_ = false;
+  // Owned. Set once, from null.
+  mutable std::atomic<const CPDF_ToUnicodeMap*> to_unicode_map_ = nullptr;
+  mutable std::atomic<bool> to_unicode_loaded_ = false;
   bool will_be_destroyed_ = false;
   int flags_ = 0;
   int stem_v_ = 0;

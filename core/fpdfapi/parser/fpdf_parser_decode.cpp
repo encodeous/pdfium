@@ -31,6 +31,7 @@
 #include "core/fxcrt/span.h"
 #include "core/fxcrt/stl_util.h"
 #include "core/fxcrt/utf16.h"
+#include "core/fxcrt/work_meter.h"
 
 #if defined(PDF_ENABLE_BROTLI)
 #include "core/fxcodec/brotli/brotli_decoder.h"
@@ -291,7 +292,8 @@ DataAndBytesConsumed RunLengthDecode(pdfium::span<const uint8_t> src_span) {
       i += 2;
     }
   }
-  if (dest_size >= kMaxStreamSize) {
+  if (dest_size >= kMaxStreamSize ||
+      !fxcrt::WorkMeter::Fits(fxcrt::WorkMeter::kStreamBytes, dest_size)) {
     return {DataVector<uint8_t>(), FX_INVALID_OFFSET};
   }
 

@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <set>
 #include <utility>
 
 #include "constants/annotation_common.h"
@@ -32,6 +33,7 @@
 #include "core/fpdfdoc/cpdf_interactiveform.h"
 #include "core/fxcrt/check.h"
 #include "core/fxcrt/containers/unique_ptr_adapters.h"
+#include "core/fxcrt/work_meter.h"
 
 namespace {
 
@@ -191,10 +193,12 @@ CPDF_AnnotList::CPDF_AnnotList(CPDF_Page* pPage)
       pRoot->GetDictFor(pdfium::catalog::kAcroForm);
   bool bRegenerateAP =
       pAcroForm && pAcroForm->GetBooleanFor("NeedAppearances", false);
+  // An annotation that /Annots names again would parse its appearance again.
+  std::set<const CPDF_Dictionary*> listed;
   for (size_t i = 0; i < pAnnots->size(); ++i) {
     RetainPtr<CPDF_Dictionary> dict =
         ToDictionary(pAnnots->GetMutableDirectObjectAt(i));
-    if (!dict) {
+    if (!dict || !listed.insert(dict.Get()).second) {
       continue;
     }
     const ByteString subtype =
@@ -244,9 +248,13 @@ bool CPDF_AnnotList::Contains(const CPDF_Annot* pAnnot) const {
 void CPDF_AnnotList::DisplayPass(CPDF_RenderContext* context,
                                  bool bPrinting,
                                  const CFX_Matrix& mtMatrix,
-                                 bool bWidgetPass) {
+                                 bool bWidgetPass,
+                                 bool generate_ap) {
   CHECK(context);
   for (const auto& pAnnot : annot_list_) {
+    if (fxcrt::WorkMeter::Stopped()) {
+      return;
+    }
     bool bWidget = pAnnot->GetSubtype() == CPDF_Annot::Subtype::WIDGET;
     if ((bWidgetPass && !bWidget) || (!bWidgetPass && bWidget)) {
       continue;
@@ -266,17 +274,18 @@ void CPDF_AnnotList::DisplayPass(CPDF_RenderContext* context,
     }
 
     pAnnot->DrawInContext(page_, context, mtMatrix,
-                          CPDF_Annot::AppearanceMode::kNormal);
+                          CPDF_Annot::AppearanceMode::kNormal, generate_ap);
   }
 }
 
 void CPDF_AnnotList::DisplayAnnots(CPDF_RenderContext* context,
                                    bool bPrinting,
                                    const CFX_Matrix& mtUser2Device,
-                                   bool bShowWidget) {
+                                   bool bShowWidget,
+                                   bool generate_ap) {
   CHECK(context);
-  DisplayPass(context, bPrinting, mtUser2Device, false);
+  DisplayPass(context, bPrinting, mtUser2Device, false, generate_ap);
   if (bShowWidget) {
-    DisplayPass(context, bPrinting, mtUser2Device, true);
+    DisplayPass(context, bPrinting, mtUser2Device, true, generate_ap);
   }
 }

@@ -12,6 +12,7 @@
 #include "public/fpdf_javascript.h"
 #include "public/fpdf_structtree.h"
 #include "public/fpdf_text.h"
+#include "public/fpdf_threads.h"
 #include "public/fpdf_transformpage.h"
 #include "public/fpdfview.h"
 
@@ -81,6 +82,10 @@ struct FPDFTextFindDeleter {
 
 struct FPDFTextPageDeleter {
   inline void operator()(FPDF_TEXTPAGE text) { FPDFText_ClosePage(text); }
+};
+
+struct FPDFWorkDeleter {
+  inline void operator()(FPDF_WORK work) { FPDFWork_Destroy(work); }
 };
 
 #endif  // PUBLIC_CPP_FPDF_DELETERS_H_

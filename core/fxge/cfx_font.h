@@ -10,6 +10,7 @@
 #include <stdint.h>
 
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <vector>
 
@@ -22,7 +23,6 @@
 #include "core/fxcrt/raw_span.h"
 #include "core/fxcrt/retain_ptr.h"
 #include "core/fxcrt/span.h"
-#include "core/fxcrt/unowned_ptr_exclusion.h"
 #include "core/fxge/cfx_face.h"
 #include "core/fxge/fx_font.h"
 
@@ -63,6 +63,14 @@ class CFX_Font {
   bool LoadFaceZeroFromSpan(pdfium::span<const uint8_t> src_span,
                             bool force_vertical,
                             uint64_t object_tag);
+
+  // Shares `span`, which `owner` holds and must never change, instead of
+  // copying it: the font and its face keep `owner` alive. Fonts made from the
+  // same embedded font program then share one copy of it.
+  bool LoadFaceZeroFromSharedSpan(pdfium::span<const uint8_t> span,
+                                  RetainPtr<Retainable> owner,
+                                  bool force_vertical,
+                                  uint64_t object_tag);
 
   bool LoadFaceFromSpanStream(const RetainPtr<CFX_ReadOnlySpanStream>& stream,
                               int face_index,
@@ -135,31 +143,26 @@ class CFX_Font {
 #endif
 
 #if BUILDFLAG(IS_APPLE)
-  void* GetPlatformFont() const { return platform_font_; }
-  void SetPlatformFont(void* font) { platform_font_ = font; }
   bool ShouldDrawDeviceText(const CFX_TextRenderOptions& options) const;
 #endif
 
  private:
-  RetainPtr<CFX_GlyphCache> GetOrCreateGlyphCache() const;
-  void ClearGlyphCache();
-#if BUILDFLAG(IS_APPLE)
-  void ReleasePlatformResource();
-#endif
+  // Threads get the cache at once. It stays while the font lives.
+  CFX_GlyphCache* GetOrCreateGlyphCache() const;
   ByteString GetFamilyNameOrUntitled() const;
 
-  // `font_data_allocation_` must outlive `face_`.
+  // `font_data_owner_` and `font_data_allocation_` must outlive `face_` and
+  // `font_data_`.
+  RetainPtr<Retainable> font_data_owner_;
   DataVector<uint8_t> font_data_allocation_;
   mutable RetainPtr<CFX_Face> face_;
+  mutable std::once_flag glyph_cache_once_;
   mutable RetainPtr<CFX_GlyphCache> glyph_cache_;
   std::unique_ptr<CFX_SubstFont> subst_font_;
   pdfium::raw_span<const uint8_t> font_data_;
   FontType font_type_ = FontType::kUnknown;
   uint64_t object_tag_ = 0;
   bool vertical_ = false;
-#if BUILDFLAG(IS_APPLE)
-  UNOWNED_PTR_EXCLUSION void* platform_font_ = nullptr;
-#endif
 };
 
 #endif  // CORE_FXGE_CFX_FONT_H_

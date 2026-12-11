@@ -136,15 +136,12 @@ source_set("fxge") {
     sources += [ "linux/fx_linux_impl.cpp" ]
   }
 
-  if (is_mac) {
+  # Fork: the Apple platform, for its system fonts, on iOS too.
+  if (is_apple) {
     sources += [
       "apple/capple_platform.cpp",
       "apple/capple_platform.h",
-      "apple/cquartz_2d.cpp",
-      "apple/cquartz_2d.h",
-      "apple/fx_apple_impl.cpp",
     ]
-    frameworks = [ "CoreGraphics.framework" ]
   }
 
   if (is_win) {
@@ -317,6 +314,11 @@ pdfium_unittest_source_set("unittests") {
   ]
   configs = []
   pdfium_root_dir = "../../"
+
+  if (pdf_use_agg) {
+    sources += [ "agg/agg_dash_unittest.cpp" ]
+    deps += [ "../../third_party:fx_agg" ]
+  }
 
   # CFX_AndroidFontInfo contains cross-platform logic that can be tested on
   # Linux without Android-specific APIs.

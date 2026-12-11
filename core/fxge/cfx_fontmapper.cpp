@@ -389,7 +389,14 @@ void CFX_FontMapper::AddInstalledFont(const ByteString& name,
   last_family_ = name;
 }
 
+// static
+std::recursive_mutex& CFX_FontMapper::CacheLock() {
+  static std::recursive_mutex* const lock = new std::recursive_mutex;
+  return *lock;
+}
+
 void CFX_FontMapper::LoadInstalledFonts() {
+  std::scoped_lock lock(CacheLock());
   if (!font_info_ || list_loaded_) {
     return;
   }
@@ -511,6 +518,7 @@ RetainPtr<CFX_Face> CFX_FontMapper::FindSubstFace(const ByteString& name,
                                                   int italic_angle,
                                                   FX_CodePage code_page,
                                                   CFX_SubstFont* subst_font) {
+  std::scoped_lock lock(CacheLock());
   if (weight == 0) {
     weight = pdfium::kFontWeightNormal;
   }
@@ -802,7 +810,8 @@ RetainPtr<CFX_Face> CFX_FontMapper::GetCachedTTCFace(void* font_handle,
   size_t font_offset = ttc_size - data_size;
   uint32_t face_index =
       GetTTCIndex(cache_entry->FontStream()->span(), font_offset);
-  RetainPtr<CFX_Face> face(cache_entry->GetFace(face_index));
+  RetainPtr<CFX_Face> face =
+      RetainPtr<CFX_Face>::TryRetain(cache_entry->GetFace(face_index));
   if (face) {
     return face;
   }
@@ -834,7 +843,8 @@ RetainPtr<CFX_Face> CFX_FontMapper::GetCachedFace(void* font_handle,
     cache_entry =
         AddFontCacheEntry(subst_name, weight, is_italic, std::move(font_data));
   }
-  RetainPtr<CFX_Face> face(cache_entry->GetFace(0));
+  RetainPtr<CFX_Face> face =
+      RetainPtr<CFX_Face>::TryRetain(cache_entry->GetFace(0));
   if (face) {
     return face;
   }
@@ -853,7 +863,10 @@ CFX_FontMapper::FontCacheEntry::FontCacheEntry(
     : font_stream_(pdfium::MakeRetain<CFX_ReadOnlyFixedSizeDataVectorStream>(
           std::move(data))) {}
 
-CFX_FontMapper::FontCacheEntry::~FontCacheEntry() = default;
+CFX_FontMapper::FontCacheEntry::~FontCacheEntry() {
+  std::scoped_lock lock(CacheLock());
+  NotifyObservers();
+}
 
 void CFX_FontMapper::FontCacheEntry::SetFace(uint32_t face_index,
                                              CFX_Face* face) {
@@ -871,7 +884,9 @@ RetainPtr<CFX_FontMapper::FontCacheEntry> CFX_FontMapper::GetFontCacheEntry(
     int weight,
     bool italic) {
   auto it = face_map_.find({face_name, weight, italic});
-  return it != face_map_.end() ? pdfium::WrapRetain(it->second.Get()) : nullptr;
+  return it != face_map_.end()
+             ? RetainPtr<FontCacheEntry>::TryRetain(it->second.Get())
+             : nullptr;
 }
 
 RetainPtr<CFX_FontMapper::FontCacheEntry> CFX_FontMapper::AddFontCacheEntry(
@@ -888,8 +903,9 @@ RetainPtr<CFX_FontMapper::FontCacheEntry> CFX_FontMapper::GetTTCFontCacheEntry(
     size_t ttc_size,
     uint32_t checksum) {
   auto it = ttc_face_map_.find({ttc_size, checksum});
-  return it != ttc_face_map_.end() ? pdfium::WrapRetain(it->second.Get())
-                                   : nullptr;
+  return it != ttc_face_map_.end()
+             ? RetainPtr<FontCacheEntry>::TryRetain(it->second.Get())
+             : nullptr;
 }
 
 RetainPtr<CFX_FontMapper::FontCacheEntry> CFX_FontMapper::AddTTCFontCacheEntry(

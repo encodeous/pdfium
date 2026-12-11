@@ -34,6 +34,7 @@
 #include "core/fxcrt/span_util.h"
 #include "core/fxcrt/stl_util.h"
 #include "core/fxcrt/to_underlying.h"
+#include "core/fxcrt/work_meter.h"
 #include "core/fxge/cfx_cttgsubtable.h"
 #include "core/fxge/fx_font.h"
 
@@ -541,6 +542,7 @@ bool CPDF_CIDFont::Load() {
 }
 
 FX_RECT CPDF_CIDFont::GetCharBBox(uint32_t charcode) {
+  std::scoped_lock lock(lock_);
   if (charcode < 256 && char_bbox_[charcode].right != -1) {
     return char_bbox_[charcode];
   }
@@ -564,7 +566,9 @@ FX_RECT CPDF_CIDFont::GetCharBBox(uint32_t charcode) {
       rect = matrix.TransformRect(CFX_FloatRect(rect)).GetOuterRect();
     }
   }
-  if (charcode < 256) {
+  // A box that a stop cut, such as of the glyph of a cut /ToUnicode map, is not
+  // kept.
+  if (charcode < 256 && !fxcrt::WorkMeter::Stopped()) {
     char_bbox_[charcode] = rect;
   }
   return rect;
@@ -698,6 +702,7 @@ int CPDF_CIDFont::GlyphFromCharCode(uint32_t charcode, bool* pVertGlyph) {
 
       charcode += 31;
       RetainPtr<CFX_Face> face = font_.GetFace();
+      std::scoped_lock session(face->lock());
       bool bMSUnicode = UseTTCharmapUnicode(face);
       bool bMacRoman =
           !bMSUnicode && UseTTCharmap(face, CFX_Face::kMacRomanCharMapIdPair);
@@ -751,6 +756,7 @@ int CPDF_CIDFont::GlyphFromCharCode(uint32_t charcode, bool* pVertGlyph) {
     if (!face) {
       return unicode;
     }
+    std::scoped_lock session(face->lock());
 
     size_t num_charmaps = face->GetCharMapCount();
     if (!face->SelectCharMap(fxge::FontEncoding::kUnicode)) {
@@ -794,6 +800,7 @@ int CPDF_CIDFont::GlyphFromCharCode(uint32_t charcode, bool* pVertGlyph) {
       return cid;
     }
 
+    std::scoped_lock session(face->lock());
     std::optional<fxge::FontEncoding> charmap =
         face->GetCurrentCharMapEncoding();
     if (!charmap.has_value()) {
