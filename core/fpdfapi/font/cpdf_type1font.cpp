@@ -20,35 +20,7 @@
 #include "core/fxge/cfx_standardfont.h"
 #include "core/fxge/fx_font.h"
 
-#if BUILDFLAG(IS_APPLE)
-#include <CoreFoundation/CFString.h>
-#include <CoreGraphics/CoreGraphics.h>
-#endif  // BUILDFLAG(IS_APPLE)
-
 namespace {
-
-#if BUILDFLAG(IS_APPLE)
-struct GlyphNameMap {
-  const char* str_adobe_;    // Raw, POD struct.
-  const char* str_unicode_;  // Raw, POD struct.
-};
-
-const GlyphNameMap kGlyphNameSubsts[] = {{"ff", "uniFB00"},
-                                         {"ffi", "uniFB03"},
-                                         {"ffl", "uniFB04"},
-                                         {"fi", "uniFB01"},
-                                         {"fl", "uniFB02"}};
-
-const char* GlyphNameRemap(const char* pStrAdobe) {
-  for (const auto& element : kGlyphNameSubsts) {
-    if (!FXSYS_stricmp(element.str_adobe_, pStrAdobe)) {
-      return element.str_unicode_;
-    }
-  }
-  return nullptr;
-}
-
-#endif  // BUILDFLAG(IS_APPLE)
 
 bool UseType1Charmap(const RetainPtr<CFX_Face>& face) {
 #if defined(PDF_ENABLE_FONTATIONS)
@@ -138,12 +110,8 @@ void CPDF_Type1Font::LoadGlyphMap() {
   }
   std::scoped_lock session(face->lock());
 
-#if BUILDFLAG(IS_APPLE)
-  // Fork: no Core Graphics font. Text drawn with FPDF_RENDER_NO_NATIVETEXT
-  // never uses it, and the glyph names map through FreeType as on the other
-  // platforms.
-  const bool bCoreText = false;
-#endif
+  // Fork: no Core Graphics font. The glyph names map through FreeType as on
+  // the other platforms, and on Apple `ext_gid_` copies `glyph_index_`.
   if (!IsEmbedded() && !IsSymbolicFont() && font_.IsTTFont()) {
     if (UseTTCharmap(face, CFX_Face::kWindowsSymbolCharMapIdPair)) {
       bool bGotOne = false;
@@ -153,9 +121,6 @@ void CPDF_Type1Font::LoadGlyphMap() {
         for (int j = 0; j < 4; j++) {
           uint16_t unicode = prefix[j] * 256 + charcode;
           glyph_index_[charcode] = face->GetCharIndex(unicode);
-#if BUILDFLAG(IS_APPLE)
-          CalcExtGID(charcode);
-#endif
           if (glyph_index_[charcode]) {
             bGotOne = true;
             break;
@@ -164,9 +129,7 @@ void CPDF_Type1Font::LoadGlyphMap() {
       }
       if (bGotOne) {
 #if BUILDFLAG(IS_APPLE)
-        if (!bCoreText) {
-          ext_gid_ = glyph_index_;
-        }
+        ext_gid_ = glyph_index_;
 #endif
         return;
       }
@@ -186,83 +149,18 @@ void CPDF_Type1Font::LoadGlyphMap() {
       encoding_.SetUnicode(charcode, UnicodeFromAdobeName(name));
       glyph_index_[charcode] =
           face->GetCharIndex(encoding_.UnicodeFromCharCode(charcode));
-#if BUILDFLAG(IS_APPLE)
-      CalcExtGID(charcode);
-#endif
       if (glyph_index_[charcode] == 0 &&
           UNSAFE_TODO(strcmp(name, kNotDef)) == 0) {
         encoding_.SetUnicode(charcode, 0x20);
         glyph_index_[charcode] = face->GetCharIndex(0x20);
-#if BUILDFLAG(IS_APPLE)
-        CalcExtGID(charcode);
-#endif
       }
     }
 #if BUILDFLAG(IS_APPLE)
-    if (!bCoreText) {
-      ext_gid_ = glyph_index_;
-    }
+    ext_gid_ = glyph_index_;
 #endif
     return;
   }
   UseType1Charmap(face);
-#if BUILDFLAG(IS_APPLE)
-  if (bCoreText) {
-    if (FontStyleIsSymbolic(flags_)) {
-      for (uint32_t charcode = 0; charcode < kInternalTableSize; charcode++) {
-        const char* name =
-            GetAdobeCharName(base_encoding_, char_names_, charcode);
-        if (name) {
-          encoding_.SetUnicode(charcode, UnicodeFromAdobeName(name));
-          glyph_index_[charcode] = font_.GetNameIndex(name);
-          SetExtGID(name, charcode);
-        } else {
-          glyph_index_[charcode] = face->GetCharIndex(charcode);
-          ByteString glyph_name = face->GetGlyphName(glyph_index_[charcode]);
-          const wchar_t unicode =
-              glyph_name.IsEmpty() ? 0
-                                   : UnicodeFromAdobeName(glyph_name.c_str());
-          encoding_.SetUnicode(charcode, unicode);
-          SetExtGID(glyph_name.c_str(), charcode);
-        }
-      }
-      return;
-    }
-
-    bool bUnicode = face->SelectCharMap(fxge::FontEncoding::kUnicode);
-    for (uint32_t charcode = 0; charcode < kInternalTableSize; charcode++) {
-      const char* name =
-          GetAdobeCharName(base_encoding_, char_names_, charcode);
-      if (!name) {
-        continue;
-      }
-
-      encoding_.SetUnicode(charcode, UnicodeFromAdobeName(name));
-      const char* pStrUnicode = GlyphNameRemap(name);
-      int name_index = font_.GetNameIndex(name);
-      if (pStrUnicode && name_index == 0) {
-        name = pStrUnicode;
-      }
-      glyph_index_[charcode] = name_index;
-      SetExtGID(name, charcode);
-      if (glyph_index_[charcode] != 0) {
-        continue;
-      }
-
-      if (UNSAFE_TODO(strcmp(name, kNotDef)) != 0 &&
-          UNSAFE_TODO(strcmp(name, kSpace)) != 0) {
-        glyph_index_[charcode] = face->GetCharIndex(
-            bUnicode ? encoding_.UnicodeFromCharCode(charcode) : charcode);
-        CalcExtGID(charcode);
-      } else {
-        encoding_.SetUnicode(charcode, 0x20);
-        glyph_index_[charcode] = bUnicode ? face->GetCharIndex(0x20) : 0xffff;
-        CalcExtGID(charcode);
-      }
-    }
-    return;
-  }
-#endif  // BUILDFLAG(IS_APPLE)
   if (FontStyleIsSymbolic(flags_)) {
     for (size_t charcode = 0; charcode < kInternalTableSize; charcode++) {
       const char* name = GetAdobeCharName(base_encoding_, char_names_,
@@ -283,9 +181,7 @@ void CPDF_Type1Font::LoadGlyphMap() {
       }
     }
 #if BUILDFLAG(IS_APPLE)
-    if (!bCoreText) {
-      ext_gid_ = glyph_index_;
-    }
+    ext_gid_ = glyph_index_;
 #endif
     return;
   }
@@ -315,9 +211,7 @@ void CPDF_Type1Font::LoadGlyphMap() {
     }
   }
 #if BUILDFLAG(IS_APPLE)
-  if (!bCoreText) {
-    ext_gid_ = glyph_index_;
-  }
+  ext_gid_ = glyph_index_;
 #endif
 }
 
@@ -330,20 +224,3 @@ bool CPDF_Type1Font::IsFixedFont() const {
   return base14_font_.has_value() &&
          CFX_StandardFont::IsFixedFont(base14_font_.value());
 }
-
-#if BUILDFLAG(IS_APPLE)
-void CPDF_Type1Font::SetExtGID(const char* name, uint32_t charcode) {
-  CFStringRef name_ct = CFStringCreateWithCStringNoCopy(
-      kCFAllocatorDefault, name, kCFStringEncodingASCII, kCFAllocatorNull);
-  ext_gid_[charcode] =
-      CGFontGetGlyphWithGlyphName((CGFontRef)font_.GetPlatformFont(), name_ct);
-  if (name_ct) {
-    CFRelease(name_ct);
-  }
-}
-
-void CPDF_Type1Font::CalcExtGID(uint32_t charcode) {
-  ByteString glyph_name = font_.GetFace()->GetGlyphName(glyph_index_[charcode]);
-  SetExtGID(glyph_name.c_str(), charcode);
-}
-#endif  // BUILDFLAG(IS_APPLE)

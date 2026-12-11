@@ -23,7 +23,6 @@
 #include "core/fxcrt/raw_span.h"
 #include "core/fxcrt/retain_ptr.h"
 #include "core/fxcrt/span.h"
-#include "core/fxcrt/unowned_ptr_exclusion.h"
 #include "core/fxge/cfx_face.h"
 #include "core/fxge/fx_font.h"
 
@@ -144,17 +143,12 @@ class CFX_Font {
 #endif
 
 #if BUILDFLAG(IS_APPLE)
-  void* GetPlatformFont() const { return platform_font_; }
-  void SetPlatformFont(void* font) { platform_font_ = font; }
   bool ShouldDrawDeviceText(const CFX_TextRenderOptions& options) const;
 #endif
 
  private:
   // Threads get the cache at once. It stays while the font lives.
   CFX_GlyphCache* GetOrCreateGlyphCache() const;
-#if BUILDFLAG(IS_APPLE)
-  void ReleasePlatformResource();
-#endif
   ByteString GetFamilyNameOrUntitled() const;
 
   // `font_data_owner_` and `font_data_allocation_` must outlive `face_` and
@@ -169,9 +163,6 @@ class CFX_Font {
   FontType font_type_ = FontType::kUnknown;
   uint64_t object_tag_ = 0;
   bool vertical_ = false;
-#if BUILDFLAG(IS_APPLE)
-  UNOWNED_PTR_EXCLUSION void* platform_font_ = nullptr;
-#endif
 };
 
 #endif  // CORE_FXGE_CFX_FONT_H_

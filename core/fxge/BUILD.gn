@@ -136,16 +136,12 @@ source_set("fxge") {
     sources += [ "linux/fx_linux_impl.cpp" ]
   }
 
-  # Fork: the Core Graphics platform on iOS too.
+  # Fork: the Apple platform, for its system fonts, on iOS too.
   if (is_apple) {
     sources += [
       "apple/capple_platform.cpp",
       "apple/capple_platform.h",
-      "apple/cquartz_2d.cpp",
-      "apple/cquartz_2d.h",
-      "apple/fx_apple_impl.cpp",
     ]
-    frameworks = [ "CoreGraphics.framework" ]
   }
 
   if (is_win) {

@@ -62,9 +62,8 @@ class CPDF_DocPageData final : public CPDF_Document::PageDataIface,
   // Lets go of the embedded fonts nothing else holds (no open page uses them),
   // keeping the most recently used ones while their font programs total at
   // most `unused_font_budget_` bytes. Without it a document keeps every font it
-  // has ever loaded, with its decoded program, FreeType face and platform font
-  // (Core Graphics), for its whole life: gigabytes for a book that embeds new
-  // subset fonts on every page.
+  // has ever loaded, with its decoded program and FreeType face, for its whole
+  // life: gigabytes for a book that embeds new subset fonts on every page.
   void PurgeUnusedFonts();
 
   size_t GetFontCountForTesting() const { return font_map_.size(); }

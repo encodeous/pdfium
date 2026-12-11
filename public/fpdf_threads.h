@@ -119,9 +119,8 @@
 //   FSDK_SetUnSpObjProcessHandler() at once.
 //
 // With AGG, text draws with the glyphs of FreeType on each platform, whatever
-// the flags of a draw: on Apple, Core Graphics would make the platform font of
-// a font that threads share with no lock. Skia without FPDF_NO_NATIVETEXT draws
-// text of its own, with a typeface that it makes under the lock of the face.
+// the flags of a draw. Skia without FPDF_NO_NATIVETEXT draws text of its own,
+// with a typeface that it makes under the lock of the face.
 //
 // FPDF_GetLastError() gives the last error of the thread that asks.
 // FPDF_GetDocumentWork() adds up the work of each thread.

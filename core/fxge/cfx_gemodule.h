@@ -59,10 +59,6 @@ class CFX_GEModule {
 
     virtual std::unique_ptr<SystemFontInfoIface>
     CreateDefaultSystemFontInfo() = 0;
-#if BUILDFLAG(IS_APPLE)
-    virtual void* CreatePlatformFont(pdfium::span<const uint8_t> font_span) = 0;
-    virtual void DestroyPlatformFont(void* font) = 0;
-#endif
   };
 
   // This internal definition of renderer types must stay updated with respect

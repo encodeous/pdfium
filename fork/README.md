@@ -25,7 +25,7 @@ The changes, squashed into one commit on top of upstream at each roll (its messa
    upstream drops the whole `beginbfrange` block, so the text comes out as raw codes. With a unit test,
    `CPDFToUnicodeMapTest.BFRangeCrossing256Codes`.
 3. **Let gn gen for iOS run without `ios_automatically_manage_certs`**, which Chromium's `build/` no longer declares.
-4. **Build the Core Graphics platform and its frameworks on iOS** (upstream wires them only for macOS).
+4. **Build the Apple platform on iOS too**, for its system fonts (upstream wires it only for macOS).
 5. **Reuse a full-size image decode whatever the bitmap's size.** Upstream decodes an image again on every render
    into a bitmap larger than the image (high-resolution tiles); 1.41× faster transparency tiles, same
    pixels. With a unit test, `CPDFPageImageCacheTest.FullSizeDecodeIsReusedForLargerBitmaps`.
@@ -77,14 +77,19 @@ The changes, squashed into one commit on top of upstream at each roll (its messa
 11. **Map Type 1 glyph names and draw text through FreeType on Apple too.** Upstream makes a Core Graphics font for
    each Type 1 font on Apple, and maps its glyph names with it. Text drawn with `FPDF_RENDER_NO_NATIVETEXT` never uses
    that font, and `CPDF_Type1Font::LoadGlyphMap` now maps the names through FreeType as on the other platforms;
-   Apple then picks fallback fonts as Linux does. On an M4, a 300-page file with its own Type 1 font dictionaries on
-   each page loads its pages and their text 27-32 % faster (1,800 Core Graphics fonts not made), and a 214-page pdfTeX
-   paper 13-18 % faster.
+   Apple then picks fallback fonts as Linux does, except for the lowercase codes of an all-caps Type 1 font: there
+   Apple picks by the glyph that the name map gave (`ext_gid_`), and Linux by the capital that replaces it. On an
+   M4, a 300-page file with its own Type 1 font dictionaries on each page loads its pages and their text 27-32 %
+   faster (1,800 Core Graphics fonts not made), and a 214-page pdfTeX paper 13-18 % faster.
    With AGG, text draws with the glyphs of FreeType on Apple, whatever the flags of a draw:
-   `CFX_AggDeviceDriver::DrawDeviceText()` returns false. Core Graphics made the platform font of a font on its first draw with no lock, and the documents
-   and threads share the fonts of the font manager. The bitmaps that a render makes for a transparency group, a soft
-   mask, a tiling pattern or a Type 3 glyph are devices of their own, so no flag of one draw reached them all. Skia
-   without `FPDF_NO_NATIVETEXT` draws text of its own, with a typeface that it makes under the lock of the face.
+   `CFX_AggDeviceDriver::DrawDeviceText()` draws nothing, as on the other platforms. Core Graphics made the platform
+   font of a font on its first draw with no lock, and the documents and threads share the fonts of the font manager.
+   The bitmaps that a render makes for a transparency group, a soft mask, a tiling pattern or a Type 3 glyph are
+   devices of their own, so no flag of one draw reached them all. Skia without `FPDF_NO_NATIVETEXT` draws text of its
+   own, with a typeface that it makes under the lock of the face.
+   The Core Graphics code of the renderer is gone: no AGG device makes a `CGBitmapContext`, and a font has no
+   platform font. In the build of the release (no V8 or XFA), AGG on a Mac matches the expectations of the other
+   platforms. The Mac expectations of the XFA tests stay, and no run has checked them since.
 12. **Let several threads share one document.** The reference counts of objects and strings are atomic, and so are
    the lock counts of dictionaries and arrays, which each const iteration changes. The globals that hold the state of
    one call are thread-local: the last error, the depth of the syntax parser and of Type 3 char loads, the flags of a
@@ -217,9 +222,9 @@ runtime of the system or of Swift). Its `FPDF*` functions are the API of the sha
 
 - **Apple:** `PDFium-static.xcframework` has one library each for macOS (arm64 + x86_64), iOS (arm64) and the iOS
   Simulator (arm64), with the public headers. Link the slice of the target, `-lpdfium` (or add the xcframework to
-  the target in Xcode), and the system frameworks that PDFium uses: `CoreFoundation` and `CoreGraphics`, and
-  `AppKit` on macOS. No `PDFium.framework` is embedded, signed or loaded, and no `install_name_tool` step is
-  needed. A Rust staticlib that links it (`cargo:rustc-link-lib=static=pdfium`) carries PDFium inside, so the app
+  the target in Xcode). PDFium calls no system framework: in the archive, only Abseil's time zone lookup imports
+  CoreFoundation, and nothing of PDFium uses it. No `PDFium.framework` is embedded, signed or loaded, and no
+  `install_name_tool` step is needed. A Rust staticlib that links it (`cargo:rustc-link-lib=static=pdfium`) carries PDFium inside, so the app
   links that one archive.
 - **Linux:** `lib/libpdfium.a` of `pdfium-linux-x64-static.tgz` or `pdfium-linux-arm64-static.tgz`. Link
   `-lpdfium`, `-lm -lpthread` and `-lgcc_s` (the unwinder); a Rust program links these already. Nothing else is needed at run time but glibc.
@@ -233,6 +238,12 @@ Assets: `PDFium.xcframework.zip`, `PDFium-static.xcframework.zip`, their `.sha25
 (commit, upstream, the fork's changes, toolchain, gn args), and `pdfium-linux-x64.tgz`, `pdfium-linux-x64-static.tgz`,
 `pdfium-linux-arm64.tgz`, `pdfium-linux-arm64-static.tgz` and `pdfium-wasm32.tgz` with their `.sha256`, built from
 the same commit.
+
+Before a release, the tests pass on a Mac too. In the gclient root of `build.sh`, make an out folder with the
+mac-arm64 gn args, `symbol_level=1` and `dcheck_always_on=true`, and build `pdfium_unittests pdfium_embeddertests
+pdfium_test pdfium_diff`. From `pdfium/`, run `pdfium_unittests`, `pdfium_embeddertests --use-renderer=agg` (also
+with `--work-limits`) and `vpython3 testing/tools/run_pixel_tests.py --build-dir <out> --use-renderer=agg`, with
+depot_tools on the `PATH`. Each test passes.
 
 A release is built and published in CI: push its tag, an annotated tag on the commit of `fork/chromium-<n>`
 to release, and `.github/workflows/release.yml` does the rest. Push the branch first, so the tag extends it:
@@ -280,8 +291,8 @@ git push origin fork/chromium-8150
 ```
 
 Then on a Mac: check out the new branch, `fork/build.sh all` (a roll needs a fresh sync, about 2 minutes, and a
-clean build, about 4), `fork/build.sh unittests`, and the tests of the programs that link the build. Then push the
-release tag ("Releases").
+clean build, about 4), `fork/build.sh unittests`, the Mac tests of "Releases", and the tests of the programs that
+link the build. Then push the release tag ("Releases").
 
 An upstream fix on the same branch: fetch `chromium/<n>`, rebase `fork/chromium-<n>` onto it, update
 `COMMIT`, force-push the branch (earlier release tags keep their commits), and push the tag `chromium-<n>-<build+1>`.

@@ -9,7 +9,6 @@
 
 #include <memory>
 
-#include "core/fxge/apple/cquartz_2d.h"
 #include "core/fxge/cfx_gemodule.h"
 
 class CApplePlatform final : public CFX_GEModule::PlatformIface {
@@ -21,10 +20,6 @@ class CApplePlatform final : public CFX_GEModule::PlatformIface {
   void Init() override;
   void Terminate() override;
   std::unique_ptr<SystemFontInfoIface> CreateDefaultSystemFontInfo() override;
-  void* CreatePlatformFont(pdfium::span<const uint8_t> font_span) override;
-  void DestroyPlatformFont(void* font) override;
-
-  CQuartz2D quartz_2d_;
 };
 
 #endif  // CORE_FXGE_APPLE_CAPPLE_PLATFORM_H_

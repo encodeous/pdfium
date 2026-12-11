@@ -254,7 +254,8 @@ group("pdfium_library_deps") {
   }
 }
 
-# Fork: always a dynamic library (libpdfium.dylib), as the prebuilt releases ship it.
+# Fork: always a dynamic library (libpdfium.dylib), as the prebuilt releases
+# ship it.
 shared_library("pdfium") {
   output_name = "pdfium"
   libs = []
@@ -281,15 +282,6 @@ shared_library("pdfium") {
       "CoreFoundation.framework",
     ]
   }
-
-  # Fork: iOS links the frameworks the Core Graphics platform needs.
-  if (is_ios) {
-    frameworks = [
-      "CoreFoundation.framework",
-      "CoreGraphics.framework",
-    ]
-  }
-
 }
 
 # Fork: the same library as one static archive, obj/libpdfium.a. It holds

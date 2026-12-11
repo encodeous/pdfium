@@ -10,14 +10,9 @@
 #include <memory>
 #include <vector>
 
-#include "build/build_config.h"
 #include "core/fxcrt/retain_ptr.h"
 #include "core/fxge/cfx_fillrenderoptions.h"
 #include "core/fxge/renderdevicedriver_iface.h"
-
-#if BUILDFLAG(IS_APPLE)
-#include "core/fxcrt/unowned_ptr_exclusion.h"
-#endif
 
 class CFX_AggClipRgn;
 class CFX_GraphStateData;
@@ -117,9 +112,6 @@ class CFX_AggDeviceDriver final : public RenderDeviceDriverIface {
   RetainPtr<CFX_DIBitmap> const bitmap_;
   std::unique_ptr<CFX_AggClipRgn> clip_rgn_;
   std::vector<std::unique_ptr<CFX_AggClipRgn>> state_stack_;
-#if BUILDFLAG(IS_APPLE)
-  UNOWNED_PTR_EXCLUSION void* platform_graphics_ = nullptr;
-#endif
   CFX_FillRenderOptions fill_options_;
   const bool rgb_byte_order_;
   RetainPtr<CFX_DIBitmap> backdrop_bitmap_;
