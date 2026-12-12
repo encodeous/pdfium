@@ -1,0 +1,70 @@
+%PDF-1.7
+% ò¤ô
+1 0 obj <<
+  /Type /Catalog
+  /Pages 2 0 R
+>>
+endobj
+2 0 obj <<
+  /Type /Pages
+  /Count 1
+  /Kids [3 0 R]
+>>
+endobj
+3 0 obj <<
+  /Type /Page
+  /Parent 2 0 R
+  /Contents 4 0 R
+  /MediaBox [0 0 512 512]
+  /Resources <<
+    /XObject <<
+      /Im0 5 0 R
+    >>
+  >>
+>>
+endobj
+4 0 obj <<
+  /Length 30
+>>
+stream
+q
+512 0 0 512 0 0 cm
+/Im0 Do
+Q
+endstream
+endobj
+% A JP2 image of 512 by 512 pixels in sYCC (colour box 18), with three
+% components of one size (4:4:4). Each sample is 128, so the image is grey.
+5 0 obj <<
+  /Type /XObject
+  /Subtype /Image
+  /Width 512
+  /Height 512
+  /BitsPerComponent 8
+  /Filter [/ASCIIHexDecode /JPXDecode]
+  /Length 356
+>>
+stream
+0000000c6a5020200d0a870a00000014667479706a703220000000006a703220
+0000002d6a703268000000166968647200000200000002000003070700000000
+000f636f6c7201000000000012000000626a703263ff4fff51002f0000000002
+0000000200000000000000000000000200000002000000000000000000000307
+0101070101070101ff52000c00000001000004040001ff5c00044048ff90000a
+0000000000110001ff93000000ffd9>
+endstream
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000015 00000 n 
+0000000068 00000 n 
+0000000131 00000 n 
+0000000287 00000 n 
+0000000516 00000 n 
+trailer <<
+  /Root 1 0 R
+  /Size 6
+>>
+startxref
+1048
+%%EOF

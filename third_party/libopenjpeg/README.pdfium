@@ -14,8 +14,15 @@ JPEG 2000 library. See http://www.openjpeg.org/
 
 Local Modifications:
 
-opj_config.h, opj_config_private.h and opj_malloc.cc are PDFium's,
-outside src/. opj_malloc.cc replaces upstream opj_malloc.c.
+opj_config.h, opj_config_private.h, opj_decode_bytes.h and opj_malloc.cc are
+PDFium's, outside src/. opj_malloc.cc replaces upstream opj_malloc.c, and fails
+an allocation of a decode that does not fit the work meter
+(opj_decode_bytes.h). It keeps the size of each block that opj_realloc() can
+take in a header before the block, so a block from opj_malloc(), opj_calloc()
+or opj_realloc() goes only to opj_realloc() or opj_free(). The header holds a
+fixed tag, and opj_free() and opj_realloc() CHECK it, so a block of the aligned
+family, or of another allocator, ends the process there. Check this rule again
+at each update of OpenJPEG.
 
 The patches are in patches/; copy.bara.sky applies them in this order.
 

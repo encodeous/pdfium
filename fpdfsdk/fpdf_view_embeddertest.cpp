@@ -1570,6 +1570,36 @@ TEST_F(FPDFViewEmbedderTest, RenderJpxLzwImageWithFlags) {
                                 kNormalFilename);
 }
 
+TEST_F(FPDFViewEmbedderTest, JpxImageWithTooFewChannels) {
+  // Each page draws a JPX image that has fewer channels than the components of
+  // its colour space. The decode used to fail a CHECK. Now the image fails,
+  // and the page is blank.
+  ASSERT_TRUE(OpenDocument("jpx_fewer_channels.pdf"));
+  for (int i = 0; i < 3; ++i) {
+    ScopedPage page = LoadScopedPage(i);
+    ASSERT_TRUE(page);
+    ScopedFPDFBitmap bitmap = RenderLoadedPage(page.get());
+    CompareBitmap(bitmap.get(), pdfium::kBlankPage200x200Png);
+  }
+}
+
+TEST_F(FPDFViewEmbedderTest, JpxImageWithMoreComponentsThanPixelBytes) {
+  // A /DeviceGray image of 1 by 1 pixel, in six components. The bitmap of the
+  // decode holds 4 bytes, and the decode used to fail a CHECK at the fifth
+  // component. The image draws from its first component, which decodes to
+  // grey 128 over the whole page.
+  ASSERT_TRUE(OpenDocument("jpx_many_components.pdf"));
+  ScopedPage page = LoadScopedPage(0);
+  ASSERT_TRUE(page);
+  ScopedFPDFBitmap bitmap = RenderLoadedPage(page.get());
+  ASSERT_EQ(200, FPDFBitmap_GetHeight(bitmap.get()));
+  const size_t stride = FPDFBitmap_GetStride(bitmap.get());
+  auto pixels = UNSAFE_TODO(pdfium::span(
+      static_cast<const uint8_t*>(FPDFBitmap_GetBuffer(bitmap.get())),
+      200 * stride));
+  EXPECT_EQ(0x80, pixels[100 * stride + 100 * 4]);
+}
+
 TEST_F(FPDFViewEmbedderTest, RenderManyRectanglesWithFlags) {
   constexpr char kGrayscaleFilename[] = "many_rectangles_grayscale";
   constexpr char kNoSmoothpathFilename[] = "many_rectangles_no_smoothpath";
@@ -2491,6 +2521,90 @@ TEST_F(FPDFViewEmbedderTest, PageWorkLimits) {
   FPDF_PAGE_WORK_LIMITS version2 = kWithin;
   version2.version = 2;
   EXPECT_FALSE(FPDF_SetPageWorkLimits(document(), &version2));
+}
+
+// A JPX decode fails when what OpenJPEG allocates for it does not fit in the
+// image bytes that remain on the render, and what it keeps counts after the
+// colours of a palette and the conversion of YCbCr. A conversion that does not
+// fit fails the image. A realloc counts only its growth.
+TEST_F(FPDFViewEmbedderTest, PageWorkLimitsCountJpxDecode) {
+  ASSERT_TRUE(OpenDocument("jpx_decode_bytes.pdf"));
+  {
+    // The palette makes 255 components of 256 KB from one, past 8 MB.
+    const FPDF_PAGE_WORK_LIMITS limits = {1, 1000, 1000, 1000000, 8000000,
+                                          1000000, 1000};
+    ASSERT_TRUE(FPDF_SetPageWorkLimits(document(), &limits));
+    ScopedPage page = LoadScopedPage(0);
+    ASSERT_TRUE(page);
+    // The render with no form: FPDF_FFLDraw() is a render of its own.
+    ScopedFPDFBitmap bitmap = RenderPage(page.get());
+    EXPECT_EQ(FPDF_PAGE_WORK_IMAGE_BYTES,
+              FPDFPage_GetWorkLimitExceeded(page.get()));
+  }
+  {
+    // Each 4:2:0 image keeps 3 MB after its conversion to RGB and a bitmap of
+    // 768 KB, and its decode allocates about 5.9 MB. Under 15 MB, the fourth
+    // decode does not fit after three kept. At 1.5 MB kept for each, the size
+    // of the components before the conversion, it would.
+    const FPDF_PAGE_WORK_LIMITS limits = {1, 1000, 1000, 1000000, 15000000,
+                                          1000000, 1000};
+    ASSERT_TRUE(FPDF_SetPageWorkLimits(document(), &limits));
+    ScopedPage page = LoadScopedPage(1);
+    ASSERT_TRUE(page);
+    ScopedFPDFBitmap bitmap = RenderPage(page.get());
+    EXPECT_EQ(FPDF_PAGE_WORK_IMAGE_BYTES,
+              FPDFPage_GetWorkLimitExceeded(page.get()));
+    // The first image, at the top left, is grey; the fourth, at the bottom
+    // right, did not draw.
+    ASSERT_EQ(1024, FPDFBitmap_GetHeight(bitmap.get()));
+    const size_t stride = FPDFBitmap_GetStride(bitmap.get());
+    auto pixels = UNSAFE_TODO(pdfium::span(
+        static_cast<const uint8_t*>(FPDFBitmap_GetBuffer(bitmap.get())),
+        1024 * stride));
+    EXPECT_EQ(0x80, pixels[256 * stride + 256 * 4]);
+    EXPECT_EQ(0xff, pixels[768 * stride + 768 * 4]);
+  }
+  CloseDocument();
+  {
+    // 84 tile-parts of 44 KB in all. OpenJPEG grows the buffer of the tile at
+    // each, and a count of each new size would pass 3 MB. The growth fits in
+    // 2.4 MB, and the image draws.
+    ASSERT_TRUE(OpenDocument("jpx_tile_parts.pdf"));
+    const FPDF_PAGE_WORK_LIMITS limits = {1, 1000, 1000, 1000000, 2400000,
+                                          1000000, 1000};
+    ASSERT_TRUE(FPDF_SetPageWorkLimits(document(), &limits));
+    ScopedPage page = LoadScopedPage(0);
+    ASSERT_TRUE(page);
+    ScopedFPDFBitmap bitmap = RenderPage(page.get());
+    EXPECT_EQ(FPDF_PAGE_WORK_NONE, FPDFPage_GetWorkLimitExceeded(page.get()));
+    ASSERT_EQ(256, FPDFBitmap_GetHeight(bitmap.get()));
+    const size_t stride = FPDFBitmap_GetStride(bitmap.get());
+    auto pixels = UNSAFE_TODO(pdfium::span(
+        static_cast<const uint8_t*>(FPDFBitmap_GetBuffer(bitmap.get())),
+        256 * stride));
+    EXPECT_EQ(0x2c, pixels[128 * stride + 128 * 4]);
+  }
+  CloseDocument();
+  {
+    // Under the default, which checks each count alone, the decode of the
+    // sYCC image fits in 6 MB, but its conversion to RGB does not. The image
+    // fails, and does not draw its YCbCr samples as RGB.
+    ASSERT_TRUE(OpenDocument("jpx_sycc444.pdf"));
+    ASSERT_TRUE(FPDF_SetPageWorkLimits(document(), nullptr));
+    const FPDF_PAGE_WORK_LIMITS limits = {1, 1000, 1000, 1000000, 6000000,
+                                          1000000, 1000};
+    ASSERT_TRUE(FPDF_SetDefaultWorkLimits(&limits));
+    ScopedPage page = LoadScopedPage(0);
+    ASSERT_TRUE(page);
+    ScopedFPDFBitmap bitmap = RenderPage(page.get());
+    ASSERT_TRUE(FPDF_SetDefaultWorkLimits(nullptr));
+    ASSERT_EQ(512, FPDFBitmap_GetHeight(bitmap.get()));
+    const size_t stride = FPDFBitmap_GetStride(bitmap.get());
+    auto pixels = UNSAFE_TODO(pdfium::span(
+        static_cast<const uint8_t*>(FPDFBitmap_GetBuffer(bitmap.get())),
+        512 * stride));
+    EXPECT_EQ(0xff, pixels[256 * stride + 256 * 4]);
+  }
 }
 
 // A load that a limit stops leaves nothing of its work in the caches of the

@@ -9,7 +9,7 @@ changes are not sent upstream.
 
 | Branch | What |
 | --- | --- |
-| `fork/chromium-<n>` | Upstream `chromium/<n>` plus two commits: the changes to PDFium, then the release tooling (this `fork/` directory and `.github/workflows/release.yml`). Releases are built from it. |
+| `fork/chromium-<n>` | Upstream `chromium/<n>`, then the changes to PDFium and the release tooling (this `fork/` directory and `.github/workflows/release.yml`). A release can add commits on top. A roll to a new upstream squashes them into two commits: the changes to PDFium, then the tooling. Each release builds from it. |
 | `main` | The latest release: its tree, with this README as the top-level `README.md` (upstream's README is on the other branches). |
 
 Current: **`fork/chromium-8127`**, on upstream `chromium/8127` (Chrome 158, the branch Chrome 158.0.8127.37
@@ -17,7 +17,7 @@ stable ships) at [`65a1784fbce7`](https://pdfium.googlesource.com/pdfium/+/65a17
 (2026-11-13), with M158's merged fixes to the JavaScript runtime's blocking calls.
 `fork/UPSTREAM` pins the branch and commit.
 
-The changes, squashed into one commit on top of upstream at each roll (its message gives the details):
+The changes, in the commits on top of upstream (their messages give the details):
 
 1. **Build libpdfium as a shared library that exports the public API.** `pdfium` is a component, so a release build
    makes it a static library with hidden symbols. pdfium-binaries carries the same change.
@@ -57,8 +57,9 @@ The changes, squashed into one commit on top of upstream at each roll (its messa
    the input passes a count: objects any holder appends (again at each form draw, each tiling cell and Type 3
    character a render draws again), saved states, nested marks, the elements of each array and dictionary the
    parsers make; points, character codes, dash entries and the dashes that AGG draws; stream bytes after filters (flate, LZW and run-length stop
-   before they pass the limit); the decoded bytes of each image at the size in its data (JPX at OpenJPEG's 4 bytes a
-   sample, JBIG2 images and their growth, glyph bitmaps, inline images); the pixels of tiling cells, function and mesh
+   before they pass the limit); the decoded bytes of each image at the size in its data (JBIG2 images and their growth,
+   glyph bitmaps, inline images, and JPX at OpenJPEG's 4 bytes a sample of each component after its palette and its
+   conversion of YCbCr); the pixels of tiling cells, function and mesh
    shadings, and PostScript operators run; and the paths clip states copy. The default and a document check each
    count alone and never stop, and what they count inside a page's scope adds up on the page's meter; a page, a render and a call add up, and past a limit the parse or the render stops at
    the next object. A stop never leaves a part of a result in a cache that outlives its scope: a cut Type 3 glyph,
@@ -70,10 +71,17 @@ The changes, squashed into one commit on top of upstream at each roll (its messa
    exact `fmod()` takes its place. A segment whose dashes are each at most half the spacing of floats near its length
    ends the stroke. The cycle that turns dashes off counts only the 32 entries that AGG keeps, and a cycle that is not
    a number strokes solid. The dashes count on the render alone, and not on the tally of the page, because each tile
-   draws them again. Under a meter that checks each count alone, they never stop.
+   draws them again. Under a meter that checks each count alone, they never stop. A JPX decode fails when what
+   OpenJPEG allocates for it, freed or not, does not fit in the image bytes that remain on the meter
+   (`third_party/libopenjpeg/opj_malloc.cc`): its headers, its code-blocks, its palette and its colour conversion.
+   A realloc counts only its growth, through a size header on each block, because OpenJPEG grows the buffer of a tile
+   at each of its tile-parts. An image whose conversion of YCbCr does not fit fails, and never draws its YCbCr samples
+   as RGB.
+   Only what the decode keeps counts, so a page of many small images does not count the buffers of each decode.
    `FPDF_PAGE_WORK_DASHES` (7) stays reserved, and no call reports it. With the embedder tests
-   `FPDFViewEmbedderTest.PageWorkLimits` and `PageWorkLimitsLeaveNoPartOfAResult` (`page_work_limits.in`,
-   `page_work_reuse.in`).
+   `FPDFViewEmbedderTest.PageWorkLimits`, `PageWorkLimitsLeaveNoPartOfAResult` and `PageWorkLimitsCountJpxDecode`
+   (`page_work_limits.in`, `page_work_reuse.in`, `jpx_decode_bytes.in`, `jpx_tile_parts.in`,
+   `jpx_sycc444.in`).
 11. **Map Type 1 glyph names and draw text through FreeType on Apple too.** Upstream makes a Core Graphics font for
    each Type 1 font on Apple, and maps its glyph names with it. Text drawn with `FPDF_RENDER_NO_NATIVETEXT` never uses
    that font, and `CPDF_Type1Font::LoadGlyphMap` now maps the names through FreeType as on the other platforms;
@@ -153,6 +161,19 @@ The changes, squashed into one commit on top of upstream at each roll (its messa
    on 8 threads, with no font info, and compares them with the reads of one thread (`threads_reads.in`). Each
    round of the threads reads a document that no thread read before, so the threads fill its lazy state at once,
    except the link lists and the top-level outline items, which the reads of the destinations fill first.
+13. **Decode a JPX image whose channels and colour space disagree with no `CHECK`.** Upstream's
+   `CJPX_Decoder::Decode()` fails a `CHECK` in two cases. In the first, the image has fewer channels than its colour
+   space has components. The colour space of the PDF can have more, such as `/DeviceCMYK` over three channels, or a
+   JP2 colour box can say CMYK over three channels. `Decode()` now returns false, and the image fails as an image
+   that does not decode. In the second, the image has more components than the bitmap of its decode has bytes, such
+   as six components of one pixel under `/DeviceGray`. The decode now points only at the channels that it writes, and
+   the image draws. With the embedder tests `FPDFViewEmbedderTest.JpxImageWithTooFewChannels`
+   (`jpx_fewer_channels.in`) and `JpxImageWithMoreComponentsThanPixelBytes` (`jpx_many_components.in`).
+14. **Upstream fixes from PDFium's `main`**, which `chromium/8127` does not have: `60085d8ad65d` (2026-12-04) checks
+   the range of the text matrix that `CFX_Face::RenderGlyph()` gives FreeType. A huge matrix gave a signed
+   overflow in FreeType. `7621defffc17` (2026-12-11) refuses a JPEG 2000 image wider or taller than 64M - 1
+   samples, because the inverse DWT of OpenJPEG computes its indices in 32 bits. The fork adds the unit test
+   `fxcodec.CreateRefusesImageOf64MColumns`.
 
 ## Building
 

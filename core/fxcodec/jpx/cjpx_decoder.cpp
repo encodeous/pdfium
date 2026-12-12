@@ -25,7 +25,13 @@
 
 #if defined(USE_SYSTEM_LIBOPENJPEG2)
 #include <stdlib.h>
+
+// PDFium does not see the allocations of a system OpenJPEG.
+struct OpjDecodeBytesScope {
+  explicit OpjDecodeBytesScope(uint64_t*) {}
+};
 #else
+#include "third_party/libopenjpeg/opj_decode_bytes.h"
 #include "third_party/libopenjpeg/src/opj_malloc.h"
 #endif
 
@@ -107,12 +113,12 @@ pdfium::span<opj_image_comp_t> components_span(opj_image_t* img) {
   return UNSAFE_BUFFERS(pdfium::span(img->comps, img->numcomps));
 }
 
-void sycc444_to_rgb(opj_image_t* img) {
+bool sycc444_to_rgb(opj_image_t* img) {
   auto components = components_span(img);
   int prec = components[0].prec;
   // If we shift 31 we're going to go negative, then things go bad.
   if (prec > 30) {
-    return;
+    return true;
   }
   int offset = 1 << (prec - 1);
   int upb = (1 << prec) - 1;
@@ -124,19 +130,19 @@ void sycc444_to_rgb(opj_image_t* img) {
   max_size *= maxh;
   max_size *= sizeof(int);
   if (!max_size.IsValid()) {
-    return;
+    return true;
   }
 
   const int* y = components[0].data;
   const int* cb = components[1].data;
   const int* cr = components[2].data;
   if (!y || !cb || !cr) {
-    return;
+    return true;
   }
 
   std::optional<OpjImageRgbData> data = alloc_rgb(max_size.ValueOrDie());
   if (!data.has_value()) {
-    return;
+    return false;
   }
 
   int* r = data.value().r.get();
@@ -152,6 +158,7 @@ void sycc444_to_rgb(opj_image_t* img) {
   components[0].data = data.value().r.release();
   components[1].data = data.value().g.release();
   components[2].data = data.value().b.release();
+  return true;
 }
 
 bool sycc420_422_size_is_valid(pdfium::span<opj_image_comp_t> components) {
@@ -171,17 +178,17 @@ bool sycc420_must_extend_cbcr(OPJ_UINT32 y, OPJ_UINT32 cbcr) {
   return (y & 1) && (cbcr == y / 2);
 }
 
-void sycc420_to_rgb(opj_image_t* img) {
+bool sycc420_to_rgb(opj_image_t* img) {
   if (!img) {
-    return;
+    return true;
   }
   auto components = components_span(img);
   if (!sycc420_size_is_valid(components)) {
-    return;
+    return true;
   }
   OPJ_UINT32 prec = components[0].prec;
   if (!prec) {
-    return;
+    return true;
   }
 
   OPJ_UINT32 offset = 1 << (prec - 1);
@@ -197,19 +204,19 @@ void sycc420_to_rgb(opj_image_t* img) {
   safe_size *= yh;
   safe_size *= sizeof(int);
   if (!safe_size.IsValid()) {
-    return;
+    return true;
   }
 
   const int* y = components[0].data;
   const int* cb = components[1].data;
   const int* cr = components[2].data;
   if (!y || !cb || !cr) {
-    return;
+    return true;
   }
 
   std::optional<OpjImageRgbData> data = alloc_rgb(safe_size.ValueOrDie());
   if (!data.has_value()) {
-    return;
+    return false;
   }
 
   int* r = data.value().r.get();
@@ -316,6 +323,7 @@ void sycc420_to_rgb(opj_image_t* img) {
   components[2].dx = components[0].dx;
   components[1].dy = components[0].dy;
   components[2].dy = components[0].dy;
+  return true;
 }
 
 bool sycc422_size_is_valid(pdfium::span<opj_image_comp_t> components) {
@@ -323,17 +331,17 @@ bool sycc422_size_is_valid(pdfium::span<opj_image_comp_t> components) {
          components[0].h == components[1].h;
 }
 
-void sycc422_to_rgb(opj_image_t* img) {
+bool sycc422_to_rgb(opj_image_t* img) {
   if (!img) {
-    return;
+    return true;
   }
   auto components = components_span(img);
   if (!sycc422_size_is_valid(components)) {
-    return;
+    return true;
   }
   int prec = components[0].prec;
   if (prec <= 0 || prec >= 32) {
-    return;
+    return true;
   }
 
   int offset = 1 << (prec - 1);
@@ -344,19 +352,19 @@ void sycc422_to_rgb(opj_image_t* img) {
   max_size *= maxh;
   max_size *= sizeof(int);
   if (!max_size.IsValid()) {
-    return;
+    return true;
   }
 
   const int* y = components[0].data;
   const int* cb = components[1].data;
   const int* cr = components[2].data;
   if (!y || !cb || !cr) {
-    return;
+    return true;
   }
 
   std::optional<OpjImageRgbData> data = alloc_rgb(max_size.ValueOrDie());
   if (!data.has_value()) {
-    return;
+    return false;
   }
 
   int* r = data.value().r.get();
@@ -388,6 +396,7 @@ void sycc422_to_rgb(opj_image_t* img) {
   components[2].dx = components[0].dx;
   components[1].dy = components[0].dy;
   components[2].dy = components[0].dy;
+  return true;
 }
 
 bool is_sycc420(pdfium::span<opj_image_comp_t> components) {
@@ -408,22 +417,28 @@ bool is_sycc444(pdfium::span<opj_image_comp_t> components) {
          components[2].dx == 1 && components[2].dy == 1;
 }
 
-void color_sycc_to_rgb(opj_image_t* img) {
+// Returns false when the planes of the conversion do not allocate. An image
+// that the conversion cannot read stays as it is, as upstream leaves it.
+bool color_sycc_to_rgb(opj_image_t* img) {
   auto components = components_span(img);
   if (components.size() < 3) {
     img->color_space = OPJ_CLRSPC_GRAY;
-    return;
+    return true;
   }
+  bool converted;
   if (is_sycc420(components)) {
-    sycc420_to_rgb(img);
+    converted = sycc420_to_rgb(img);
   } else if (is_sycc422(components)) {
-    sycc422_to_rgb(img);
+    converted = sycc422_to_rgb(img);
   } else if (is_sycc444(components)) {
-    sycc444_to_rgb(img);
+    converted = sycc444_to_rgb(img);
   } else {
-    return;
+    return true;
   }
-  img->color_space = OPJ_CLRSPC_SRGB;
+  if (converted) {
+    img->color_space = OPJ_CLRSPC_SRGB;
+  }
+  return converted;
 }
 
 }  // namespace
@@ -462,6 +477,7 @@ bool CJPX_Decoder::Init(pdfium::span<const uint8_t> src_data,
     return false;
   }
 
+  OpjDecodeBytesScope count(&opj_bytes_);
   image_.reset();
   src_data_ = src_data;
   decode_data_ = std::make_unique<DecodeData>(src_data);
@@ -505,11 +521,23 @@ bool CJPX_Decoder::Init(pdfium::span<const uint8_t> src_data,
     return false;
   }
 
-  image_.reset(pTempImage);
+  std::unique_ptr<opj_image_t, ImageDeleter> temp_image(pTempImage);
+  // TODO(crbug.com/582092741): Remove once upstream OpenJPEG widens inverse
+  // DWT index arithmetic to OPJ_SIZE_T.
+  constexpr uint32_t kMaxDimension = 64 * 1024 * 1024 - 1;
+  if (!temp_image || temp_image->x0 >= temp_image->x1 ||
+      temp_image->y0 >= temp_image->y1 ||
+      temp_image->x1 - temp_image->x0 > kMaxDimension ||
+      temp_image->y1 - temp_image->y0 > kMaxDimension) {
+    return false;
+  }
+
+  image_ = std::move(temp_image);
   return true;
 }
 
 bool CJPX_Decoder::StartDecode() {
+  OpjDecodeBytesScope count(&opj_bytes_);
   if (!parameters_.nb_tile_to_decode) {
     if (!opj_set_decode_area(codec_.get(), image_.get(), parameters_.DA_x0,
                              parameters_.DA_y0, parameters_.DA_x1,
@@ -535,8 +563,10 @@ bool CJPX_Decoder::StartDecode() {
   } else if (image_->numcomps <= 2) {
     image_->color_space = OPJ_CLRSPC_GRAY;
   }
-  if (image_->color_space == OPJ_CLRSPC_SYCC) {
-    color_sycc_to_rgb(image_.get());
+  if (image_->color_space == OPJ_CLRSPC_SYCC &&
+      !color_sycc_to_rgb(image_.get())) {
+    image_.reset();
+    return false;
   }
 
   // TODO(crbug.com/346606150): Investigate if it makes sense to use the data in
@@ -564,11 +594,21 @@ CJPX_Decoder::JpxImageInfo CJPX_Decoder::GetInfo() const {
           image_->color_space};
 }
 
+uint64_t CJPX_Decoder::GetSampleCount() const {
+  pdfium::CheckedNumeric<uint64_t> samples = 0;
+  for (const opj_image_comp_t& comp : components_span(image_.get())) {
+    samples += pdfium::CheckedNumeric<uint64_t>(comp.w) * comp.h;
+  }
+  return samples.ValueOrDefault(std::numeric_limits<uint64_t>::max());
+}
+
 bool CJPX_Decoder::Decode(pdfium::span<uint8_t> dest_buf,
                           uint32_t pitch,
                           bool swap_rgb,
                           uint32_t component_count) {
-  CHECK_LE(component_count, image_->numcomps);
+  if (component_count > image_->numcomps) {
+    return false;
+  }
   uint32_t channel_count = component_count;
   if (channel_count == 3 && image_->numcomps == 4) {
     // When decoding for an ARGB image, include the alpha channel in the channel
@@ -592,13 +632,19 @@ bool CJPX_Decoder::Decode(pdfium::span<uint8_t> dest_buf,
   // Currently only the color component data is used for rendering.
   // TODO(crbug.com/42270756): Make full use of the component information.
   std::ranges::fill(dest_buf.first(image_->comps[0].h * pitch), 0xff);
-  std::vector<uint8_t*> channel_bufs(image_->numcomps);
-  std::vector<int> adjust_comps(image_->numcomps);
+  // `dest_buf` holds at least one pixel of `channel_count` bytes, so each
+  // channel that the loop below writes starts inside it. A component past
+  // `channel_count` has no channel: the image can have more components than
+  // the bitmap has bytes.
+  std::vector<uint8_t*> channel_bufs(channel_count);
+  std::vector<int> adjust_comps(channel_count);
   const pdfium::span<opj_image_comp_t> components =
       components_span(image_.get());
   for (size_t i = 0; i < components.size(); i++) {
-    channel_bufs[i] = dest_buf.subspan(i).data();
-    adjust_comps[i] = components[i].prec - 8;
+    if (i < channel_count) {
+      channel_bufs[i] = dest_buf.subspan(i).data();
+      adjust_comps[i] = components[i].prec - 8;
+    }
     if (i > 0) {
       if (components[i].dx != components[i - 1].dx ||
           components[i].dy != components[i - 1].dy ||

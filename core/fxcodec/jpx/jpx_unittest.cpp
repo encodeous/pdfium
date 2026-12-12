@@ -12,6 +12,7 @@
 
 #include "core/fxcodec/jpx/cjpx_decoder.h"
 #include "core/fxcodec/jpx/jpx_decode_utils.h"
+#include "core/fxcrt/byteorder.h"
 #include "core/fxcrt/fx_memcpy_wrappers.h"
 #include "core/fxcrt/fx_memory.h"
 #include "testing/gtest/include/gtest/gtest.h"
@@ -461,6 +462,44 @@ TEST(fxcodec, YUV420ToRGB) {
     });
   }
   FX_Free(img.comps);
+}
+
+TEST(fxcodec, CreateRefusesImageOf64MColumns) {
+  // A J2K codestream of one row of grey samples, in one tile. Its width is at
+  // bytes 8 (Xsiz) and 24 (XTsiz). Create() reads only the header.
+  std::array<uint8_t, 82> data = {
+      0xff, 0x4f, 0xff, 0x51, 0x00, 0x29, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
+      0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+      0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00,
+      0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x07, 0x01, 0x01, 0xff, 0x52, 0x00,
+      0x0c, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x04, 0x04, 0x00, 0x01, 0xff,
+      0x5c, 0x00, 0x04, 0x40, 0x48, 0xff, 0x90, 0x00, 0x0a, 0x00, 0x00, 0x00,
+      0x00, 0x00, 0x0f, 0x00, 0x01, 0xff, 0x93, 0x00, 0xff, 0xd9};
+  auto create = [&data](uint32_t width) {
+    fxcrt::PutUInt32MSBFirst(width, pdfium::span(data).subspan<8, 4>());
+    fxcrt::PutUInt32MSBFirst(width, pdfium::span(data).subspan<24, 4>());
+    return CJPX_Decoder::Create(data, CJPX_Decoder::ColorSpaceOption::kNone,
+                                /*resolution_levels_to_skip=*/0,
+                                /*strict_mode=*/true);
+  };
+  EXPECT_TRUE(create(64 * 1024 * 1024 - 1));
+  EXPECT_FALSE(create(64 * 1024 * 1024));
+}
+
+TEST(fxcodec, OpjFreeChecksTheHeader) {
+  // A block that opj_malloc() did not give, with zeros where its header would
+  // be. opj_free() and opj_realloc() of it end the process.
+  // The header is 16 bytes.
+  uint8_t* base = FX_Alloc(uint8_t, 16 + 64);
+  void* block = UNSAFE_TODO(base + 16);
+  EXPECT_DEATH_IF_SUPPORTED(opj_free(block), "");
+  EXPECT_DEATH_IF_SUPPORTED(opj_realloc(block, 128), "");
+  FX_Free(base);
+
+  // A block of opj_malloc() passes.
+  void* mine = opj_realloc(opj_malloc(64), 128);
+  ASSERT_TRUE(mine);
+  opj_free(mine);
 }
 
 }  // namespace fxcodec

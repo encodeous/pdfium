@@ -688,20 +688,18 @@ RetainPtr<CFX_DIBitmap> CPDF_DIB::LoadJpxBitmap(
   SetWidth(GetWidth() >> resolution_levels_to_skip);
   SetHeight(GetHeight() >> resolution_levels_to_skip);
 
-  // OpenJPEG decodes the size of the codestream, not of the dictionary, at
-  // the reduced resolution, into 4 bytes for each sample.
-  const CJPX_Decoder::JpxImageInfo coded = decoder->GetInfo();
-  pdfium::CheckedNumeric<uint64_t> coded_bytes = coded.width;
-  coded_bytes *= coded.height;
-  coded_bytes *= coded.channels;
-  coded_bytes *= 4;
-  if (!fxcrt::WorkMeter::Count(
-          fxcrt::WorkMeter::kImageBytes,
-          coded_bytes.ValueOrDefault(std::numeric_limits<uint64_t>::max()))) {
+  if (!decoder->StartDecode()) {
     return nullptr;
   }
 
-  if (!decoder->StartDecode()) {
+  // The decode failed if what OpenJPEG allocated did not fit on the meter.
+  // What it keeps counts: the size of the codestream, not of the dictionary,
+  // at the reduced resolution, in 4 bytes for each sample of each component.
+  pdfium::CheckedNumeric<uint64_t> decoded_bytes = decoder->GetSampleCount();
+  decoded_bytes *= 4;
+  if (!fxcrt::WorkMeter::Count(
+          fxcrt::WorkMeter::kImageBytes,
+          decoded_bytes.ValueOrDefault(std::numeric_limits<uint64_t>::max()))) {
     return nullptr;
   }
 
@@ -732,7 +730,6 @@ RetainPtr<CFX_DIBitmap> CPDF_DIB::LoadJpxBitmap(
     // LoadColorInfo() already set `components_`.
     DCHECK_NE(0u, components_);
   }
-
   image_info.width = conversion.width();
 
   auto result_bitmap = pdfium::MakeRetain<CFX_DIBitmap>();
