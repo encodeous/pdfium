@@ -610,7 +610,9 @@ bool CJPX_Decoder::Decode(pdfium::span<uint8_t> dest_buf,
                           uint32_t pitch,
                           bool swap_rgb,
                           uint32_t component_count) {
-  CHECK_LE(component_count, image_->numcomps);
+  if (component_count > image_->numcomps) {
+    return false;
+  }
   uint32_t channel_count = component_count;
   if (channel_count == 3 && image_->numcomps == 4) {
     // When decoding for an ARGB image, include the alpha channel in the channel
@@ -634,13 +636,19 @@ bool CJPX_Decoder::Decode(pdfium::span<uint8_t> dest_buf,
   // Currently only the color component data is used for rendering.
   // TODO(crbug.com/42270756): Make full use of the component information.
   std::ranges::fill(dest_buf.first(image_->comps[0].h * pitch), 0xff);
-  std::vector<uint8_t*> channel_bufs(image_->numcomps);
-  std::vector<int> adjust_comps(image_->numcomps);
+  // `dest_buf` holds at least one pixel of `channel_count` bytes, so each
+  // channel that the loop below writes starts inside it. A component past
+  // `channel_count` has no channel: the image can have more components than
+  // the bitmap has bytes.
+  std::vector<uint8_t*> channel_bufs(channel_count);
+  std::vector<int> adjust_comps(channel_count);
   const pdfium::span<opj_image_comp_t> components =
       components_span(image_.get());
   for (size_t i = 0; i < components.size(); i++) {
-    channel_bufs[i] = dest_buf.subspan(i).data();
-    adjust_comps[i] = components[i].prec - 8;
+    if (i < channel_count) {
+      channel_bufs[i] = dest_buf.subspan(i).data();
+      adjust_comps[i] = components[i].prec - 8;
+    }
     if (i > 0) {
       if (components[i].dx != components[i - 1].dx ||
           components[i].dy != components[i - 1].dy ||

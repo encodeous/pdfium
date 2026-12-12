@@ -76,7 +76,7 @@ class CJPX_Decoder {
   // least 3 color components. Note that this `component_count` is not
   // equivalent to `JpxImageInfo::channels`. The JpxImageInfo channels can
   // contain extra information for rendering the image besides the color
-  // component information. Therefore the `JpxImageInfo::channels` must be no
+  // component information. Decode() fails when `JpxImageInfo::channels` is
   // less than the component count.
   //
   // Example: If a JPX image's color space type is OPJ_CLRSPC_SRGB, the

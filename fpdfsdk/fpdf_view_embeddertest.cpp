@@ -1570,6 +1570,36 @@ TEST_F(FPDFViewEmbedderTest, RenderJpxLzwImageWithFlags) {
                                 kNormalFilename);
 }
 
+TEST_F(FPDFViewEmbedderTest, JpxImageWithTooFewChannels) {
+  // Each page draws a JPX image that has fewer channels than the components of
+  // its colour space. The decode used to fail a CHECK. Now the image fails,
+  // and the page is blank.
+  ASSERT_TRUE(OpenDocument("jpx_fewer_channels.pdf"));
+  for (int i = 0; i < 3; ++i) {
+    ScopedPage page = LoadScopedPage(i);
+    ASSERT_TRUE(page);
+    ScopedFPDFBitmap bitmap = RenderLoadedPage(page.get());
+    CompareBitmap(bitmap.get(), pdfium::kBlankPage200x200Png);
+  }
+}
+
+TEST_F(FPDFViewEmbedderTest, JpxImageWithMoreComponentsThanPixelBytes) {
+  // A /DeviceGray image of 1 by 1 pixel, in six components. The bitmap of the
+  // decode holds 4 bytes, and the decode used to fail a CHECK at the fifth
+  // component. The image draws from its first component, which decodes to
+  // grey 128 over the whole page.
+  ASSERT_TRUE(OpenDocument("jpx_many_components.pdf"));
+  ScopedPage page = LoadScopedPage(0);
+  ASSERT_TRUE(page);
+  ScopedFPDFBitmap bitmap = RenderLoadedPage(page.get());
+  ASSERT_EQ(200, FPDFBitmap_GetHeight(bitmap.get()));
+  const size_t stride = FPDFBitmap_GetStride(bitmap.get());
+  auto pixels = UNSAFE_TODO(pdfium::span(
+      static_cast<const uint8_t*>(FPDFBitmap_GetBuffer(bitmap.get())),
+      200 * stride));
+  EXPECT_EQ(0x80, pixels[100 * stride + 100 * 4]);
+}
+
 TEST_F(FPDFViewEmbedderTest, RenderManyRectanglesWithFlags) {
   constexpr char kGrayscaleFilename[] = "many_rectangles_grayscale";
   constexpr char kNoSmoothpathFilename[] = "many_rectangles_no_smoothpath";

@@ -1,0 +1,123 @@
+{{header}}
+{{object 1 0}} <<
+  /Type /Catalog
+  /Pages 2 0 R
+>>
+endobj
+{{object 2 0}} <<
+  /Type /Pages
+  /Count 3
+  /Kids [3 0 R 4 0 R 5 0 R]
+>>
+endobj
+{{object 3 0}} <<
+  /Type /Page
+  /Parent 2 0 R
+  /Contents 6 0 R
+  /MediaBox [0 0 200 200]
+  /Resources <<
+    /XObject <<
+      /Im0 7 0 R
+    >>
+  >>
+>>
+endobj
+{{object 4 0}} <<
+  /Type /Page
+  /Parent 2 0 R
+  /Contents 6 0 R
+  /MediaBox [0 0 200 200]
+  /Resources <<
+    /XObject <<
+      /Im0 8 0 R
+    >>
+  >>
+>>
+endobj
+{{object 5 0}} <<
+  /Type /Page
+  /Parent 2 0 R
+  /Contents 6 0 R
+  /MediaBox [0 0 200 200]
+  /Resources <<
+    /XObject <<
+      /Im0 9 0 R
+    >>
+  >>
+>>
+endobj
+{{object 6 0}} <<
+  {{streamlen}}
+>>
+stream
+q
+200 0 0 200 0 0 cm
+/Im0 Do
+Q
+endstream
+endobj
+% A /DeviceCMYK image whose codestream has three channels.
+{{object 7 0}} <<
+  /Type /XObject
+  /Subtype /Image
+  /Width 4
+  /Height 4
+  /BitsPerComponent 8
+  /ColorSpace /DeviceCMYK
+  /Filter [/ASCIIHexDecode /JPXDecode]
+  {{streamlen}}
+>>
+stream
+ff4fff51002f0000000000040000000400000000000000000000000400000004
+00000000000000000003070101070101070101ff52000c000000010102040400
+01ff5c000a4040484850484850ff90000a00000000007c0001ff93c7d40406ef
+cfb408059fc1f20101c1f38283e7051f8010017f017f0577c1f38183e7037ec0
+60060600693fdf9815f9815fb01806c306c900693fc3ea0387d40707d4040771
+5f07a2bf080fcfc00e7e0071f80100011d060311ad050bdf9825f98247e00405
+1d58470526341f0545ffd9>
+endstream
+endobj
+% A /Lab image whose codestream has one channel.
+{{object 8 0}} <<
+  /Type /XObject
+  /Subtype /Image
+  /Width 4
+  /Height 4
+  /BitsPerComponent 8
+  /ColorSpace [/Lab << /WhitePoint [0.9505 1 1.089] >>]
+  /Filter [/ASCIIHexDecode /JPXDecode]
+  {{streamlen}}
+>>
+stream
+ff4fff5100290000000000040000000400000000000000000000000400000004
+00000000000000000001070101ff52000c00000001000204040001ff5c000a40
+40484850484850ff90000a0000000000350001ff93c3e704072fc7da051f6815
+fb0100018f018f0581cfc0127e0090fb40800773eaef079b4a6f07adffd9>
+endstream
+endobj
+% An image with no /ColorSpace, whose JP2 colour box says CMYK over three channels.
+{{object 9 0}} <<
+  /Type /XObject
+  /Subtype /Image
+  /Width 4
+  /Height 4
+  /BitsPerComponent 8
+  /Filter [/ASCIIHexDecode /JPXDecode]
+  {{streamlen}}
+>>
+stream
+0000000c6a5020200d0a870a00000014667479706a703220000000006a703220
+0000002d6a703268000000166968647200000004000000040003070700000000
+000f636f6c720100000000000c000000d36a703263ff4fff51002f0000000000
+0400000004000000000000000000000004000000040000000000000000000307
+0101070101070101ff52000c00000001010204040001ff5c000a404048485048
+4850ff90000a00000000007c0001ff93c7d40406efcfb408059fc1f20101c1f3
+8283e7051f8010017f017f0577c1f38183e7037ec060060600693fdf9815f981
+5fb01806c306c900693fc3ea0387d40707d40407715f07a2bf080fcfc00e7e00
+71f80100011d060311ad050bdf9825f98247e004051d58470526341f0545ffd9>
+endstream
+endobj
+{{xref}}
+{{trailer}}
+{{startxref}}
+%%EOF
