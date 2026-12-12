@@ -436,6 +436,7 @@ source_set("fx_libopenjpeg") {
   sources = [
     "libopenjpeg/opj_config.h",
     "libopenjpeg/opj_config_private.h",
+    "libopenjpeg/opj_decode_bytes.h",
     "libopenjpeg/opj_malloc.cc",
     "libopenjpeg/src/bio.c",
     "libopenjpeg/src/bio.h",
