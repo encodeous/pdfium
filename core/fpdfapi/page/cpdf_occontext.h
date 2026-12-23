@@ -32,6 +32,11 @@ class CPDF_OCContext final : public Retainable {
 
  private:
   using States = std::map<RetainPtr<const CPDF_Object>, bool, std::less<>>;
+  // Whether a list of groups has a visible one, and a hidden one.
+  struct ListStates {
+    bool any_on = false;
+    bool any_off = false;
+  };
 
   CPDF_OCContext(CPDF_Document* doc, UsageType eUsageType);
   ~CPDF_OCContext() override;
@@ -65,6 +70,9 @@ class CPDF_OCContext final : public Retainable {
   // can name one array.
   mutable std::map<RetainPtr<const CPDF_Array>, bool, std::less<>>
       intent_cache_;
+  // The states of each /OCGs array. Many membership dictionaries can name one.
+  mutable std::map<RetainPtr<const CPDF_Array>, ListStates, std::less<>>
+      list_cache_;
 };
 
 #endif  // CORE_FPDFAPI_PAGE_CPDF_OCCONTEXT_H_

@@ -182,6 +182,14 @@ The changes, in the commits on top of upstream (their messages give the details)
    layer its state. An `/Intent` array that many layers or configurations name is also read one time. With the embedder
    tests `FPDFViewEmbedderTest.OptionalContentReadsEachExpressionOnce`, `OptionalContentReadsEachIntentOnce` and
    `OptionalContentStates`.
+16. **Hide an annotation whose `/OC` is off.** Upstream reads the optional content of the page content only, so an
+   annotation or a form field on a hidden layer draws. Now each render and each draw of the form fields leaves it out,
+   and `FPDFPage_Flatten` does not make it part of the page. With the embedder test
+   `FPDFFlattenEmbedderTest.OptionalContentOfAnnotations` (`annotation_optional_content.in`).
+   An annotation follows the rules that upstream has for the page content. So a `/ViewState` in the `/Usage` of a layer
+   counts also with no `/AS`, and a configuration of `/Configs` for the view counts before `/D`. An `/OCGs` array that
+   many membership dictionaries name is read one time, and a stop ends the draw of the form fields. With the embedder
+   test `FPDFViewEmbedderTest.OptionalContentReadsEachListOnce`.
 
 ## Building
 

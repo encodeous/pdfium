@@ -91,8 +91,9 @@ void RenderPageImpl(CPDF_PageRenderContext* context,
 
     // TODO(https://crbug.com/42271964) - maybe pass true here.
     const bool bShowWidget = false;
-    pList->DisplayAnnots(context->context_.get(), is_printing, matrix,
-                         bShowWidget, /*generate_ap=*/!context->work_);
+    pList->DisplayAnnots(context->context_.get(), *context->options_,
+                         is_printing, matrix, bShowWidget,
+                         /*generate_ap=*/!context->work_);
   }
 
   context->renderer_ = std::make_unique<CPDF_ProgressiveRenderer>(

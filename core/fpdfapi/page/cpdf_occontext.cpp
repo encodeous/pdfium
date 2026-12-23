@@ -292,29 +292,29 @@ bool CPDF_OCContext::LoadOCMDState(const CPDF_Dictionary* pOCMDDict) const {
     return true;
   }
 
-  bool bState = (csP == "AllOn" || csP == "AllOff");
-  // At least one entry of OCGs needs to be a valid dictionary for it to be
-  // considered present. See "OCGs" in Table 99 in the ISO 32000-1:2008 spec.
-  bool bValidEntrySeen = false;
-  for (size_t i = 0; i < pArray->size(); i++) {
-    bool bItem = true;
-    RetainPtr<const CPDF_Dictionary> pItemDict = pArray->GetDictAt(i);
-    if (!pItemDict) {
-      continue;
-    }
-
-    bValidEntrySeen = true;
-    bItem = GetOCGVisible(pItemDict.Get());
-
-    if ((csP == "AnyOn" && bItem) || (csP == "AnyOff" && !bItem)) {
-      return true;
-    }
-    if ((csP == "AllOn" && !bItem) || (csP == "AllOff" && bItem)) {
-      return false;
+  const auto [it, is_new] =
+      list_cache_.try_emplace(pdfium::WrapRetain(pArray));
+  ListStates& states = it->second;
+  if (is_new) {
+    for (size_t i = 0;
+         !(states.any_on && states.any_off) && i < pArray->size(); i++) {
+      RetainPtr<const CPDF_Dictionary> pItemDict = pArray->GetDictAt(i);
+      if (pItemDict) {
+        (GetOCGVisible(pItemDict.Get()) ? states.any_on : states.any_off) =
+            true;
+      }
     }
   }
 
-  return !bValidEntrySeen || bState;
+  // At least one entry of OCGs needs to be a valid dictionary for it to be
+  // considered present. See "OCGs" in Table 99 in the ISO 32000-1:2008 spec.
+  if (!states.any_on && !states.any_off) {
+    return true;
+  }
+  return (csP == "AnyOn" && states.any_on) ||
+         (csP == "AnyOff" && states.any_off) ||
+         (csP == "AllOn" && !states.any_off) ||
+         (csP == "AllOff" && !states.any_on);
 }
 
 bool CPDF_OCContext::CheckOCGDictVisible(

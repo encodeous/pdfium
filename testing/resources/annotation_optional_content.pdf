@@ -1,0 +1,109 @@
+%PDF-1.7
+% ò¤ô
+1 0 obj <<
+  /Type /Catalog
+  /Pages 2 0 R
+  /AcroForm << /Fields [8 0 R 9 0 R] >>
+  /OCProperties <<
+    /OCGs [4 0 R 5 0 R]
+    /D << /ON [5 0 R] /OFF [4 0 R] >>
+  >>
+>>
+endobj
+2 0 obj <<
+  /Type /Pages
+  /Count 1
+  /Kids [3 0 R]
+>>
+endobj
+3 0 obj <<
+  /Type /Page
+  /Parent 2 0 R
+  /MediaBox [0 0 100 100]
+  /Annots [6 0 R 7 0 R 8 0 R 9 0 R]
+>>
+endobj
+4 0 obj <<
+  /Type /OCG
+  /Name (Off)
+>>
+endobj
+5 0 obj <<
+  /Type /OCG
+  /Name (On)
+  % The flatten for the display reads the state for the view.
+  /Usage << /Print << /PrintState /OFF >> >>
+>>
+endobj
+% at the bottom: a square on the group that is off, and one on the group that is on
+6 0 obj <<
+  /Type /Annot
+  /Subtype /Square
+  /Rect [10 10 30 30]
+  /F 4
+  /OC 4 0 R
+  /AP << /N 10 0 R >>
+>>
+endobj
+7 0 obj <<
+  /Type /Annot
+  /Subtype /Square
+  /Rect [60 10 80 30]
+  /F 4
+  /OC 5 0 R
+  /AP << /N 10 0 R >>
+>>
+endobj
+% at the top: a text field on each group
+8 0 obj <<
+  /Type /Annot
+  /Subtype /Widget
+  /FT /Tx
+  /T (Off)
+  /Rect [10 60 30 80]
+  /F 4
+  /OC 4 0 R
+  /AP << /N 10 0 R >>
+>>
+endobj
+9 0 obj <<
+  /Type /Annot
+  /Subtype /Widget
+  /FT /Tx
+  /T (On)
+  /Rect [60 60 80 80]
+  /F 4
+  /OC 5 0 R
+  /AP << /N 10 0 R >>
+>>
+endobj
+10 0 obj <<
+  /Type /XObject
+  /Subtype /Form
+  /BBox [0 0 20 20]
+  /Length 23
+>>
+stream
+1 0 0 rg 0 0 20 20 re f
+endstream
+endobj
+xref
+0 11
+0000000000 65535 f 
+0000000015 00000 n 
+0000000194 00000 n 
+0000000257 00000 n 
+0000000370 00000 n 
+0000000418 00000 n 
+0000000656 00000 n 
+0000000774 00000 n 
+0000000933 00000 n 
+0000001072 00000 n 
+0000001210 00000 n 
+trailer <<
+  /Root 1 0 R
+  /Size 11
+>>
+startxref
+1340
+%%EOF
