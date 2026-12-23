@@ -246,6 +246,7 @@ bool CPDF_AnnotList::Contains(const CPDF_Annot* pAnnot) const {
 }
 
 void CPDF_AnnotList::DisplayPass(CPDF_RenderContext* context,
+                                 const CPDF_RenderOptions& options,
                                  bool bPrinting,
                                  const CFX_Matrix& mtMatrix,
                                  bool bWidgetPass,
@@ -273,19 +274,26 @@ void CPDF_AnnotList::DisplayPass(CPDF_RenderContext* context,
       continue;
     }
 
+    if (!options.CheckOCGDictVisible(pAnnot->GetAnnotDict()
+                                         ->GetDictFor(pdfium::annotation::kOC)
+                                         .Get())) {
+      continue;
+    }
+
     pAnnot->DrawInContext(page_, context, mtMatrix,
                           CPDF_Annot::AppearanceMode::kNormal, generate_ap);
   }
 }
 
 void CPDF_AnnotList::DisplayAnnots(CPDF_RenderContext* context,
+                                   const CPDF_RenderOptions& options,
                                    bool bPrinting,
                                    const CFX_Matrix& mtUser2Device,
                                    bool bShowWidget,
                                    bool generate_ap) {
   CHECK(context);
-  DisplayPass(context, bPrinting, mtUser2Device, false, generate_ap);
+  DisplayPass(context, options, bPrinting, mtUser2Device, false, generate_ap);
   if (bShowWidget) {
-    DisplayPass(context, bPrinting, mtUser2Device, true, generate_ap);
+    DisplayPass(context, options, bPrinting, mtUser2Device, true, generate_ap);
   }
 }

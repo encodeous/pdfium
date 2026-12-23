@@ -1339,6 +1339,86 @@ TEST_F(FPDFViewEmbedderTest, OptionalContentReadsEachIntentOnce) {
   EXPECT_EQ(hash_of(""), hash_of("/OC /A BDC " + red + " EMC"));
 }
 
+// Column 0 to 15 give each policy with each list of groups. In the last column,
+// each form field has a membership dictionary of its own. They name one long
+// list, so a read of the list for each field would take 10^9 steps.
+TEST_F(FPDFViewEmbedderTest, OptionalContentReadsEachListOnce) {
+  auto column = [](int i) { return std::to_string(i) + " 0 1 20 re f "; };
+  auto hash_of = [](const std::string& content, int fields) {
+    std::string refs;
+    std::string objects;
+    for (int i = 0; i < fields; ++i) {
+      const std::string number = std::to_string(100 + i);
+      refs += number + " 0 R ";
+      objects += number +
+                 " 0 obj\n<< /Type /Annot /Subtype /Widget /FT /Tx /T (a" +
+                 number +
+                 ") /Rect [19 0 20 20] /F 4 /AP << /N 8 0 R >> "
+                 "/OC << /Type /OCMD /P /AllOff /OCGs 14 0 R >> >>\nendobj\n";
+    }
+    std::string properties;
+    int marks = 0;
+    for (const char* policy : {"AnyOn", "AnyOff", "AllOn", "AllOff"}) {
+      for (int list = 10; list < 14; ++list) {
+        properties += "/L" + std::to_string(marks++) + " << /Type /OCMD /P /" +
+                      policy + " /OCGs " + std::to_string(list) + " 0 R >> ";
+      }
+    }
+    std::string long_list;
+    for (int i = 0; fields && i < 500000; ++i) {
+      long_list += "5 0 R ";
+    }
+    const std::string file =
+        "%PDF-1.7\n"
+        "1 0 obj\n<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [" +
+        refs +
+        "] >> /OCProperties << /OCGs [5 0 R 6 0 R] /D << /OFF [5 0 R] >> >> "
+        ">>\nendobj\n"
+        "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"
+        "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 20 20] "
+        "/Contents 4 0 R /Annots [" + refs +
+        "] /Resources << /Properties << " + properties +
+        ">> >> >>\nendobj\n"
+        "4 0 obj\n<< /Length " +
+        std::to_string(content.size()) + " >>\nstream\n" + content +
+        "\nendstream\nendobj\n"
+        "5 0 obj\n<< /Type /OCG /Name (Off) >>\nendobj\n"
+        "6 0 obj\n<< /Type /OCG /Name (On) >>\nendobj\n"
+        "8 0 obj\n<< /Type /XObject /Subtype /Form /BBox [0 0 1 20] "
+        "/Length 22 >>\nstream\n1 0 0 rg 0 0 1 20 re f\nendstream\nendobj\n"
+        "10 0 obj\n[5 0 R]\nendobj\n"
+        "11 0 obj\n[6 0 R]\nendobj\n"
+        "12 0 obj\n[5 0 R 6 0 R]\nendobj\n"
+        "13 0 obj\n[null]\nendobj\n"
+        "14 0 obj\n[" + long_list + "]\nendobj\n" + objects +
+        "trailer\n<< /Root 1 0 R >>\n";
+    ScopedFPDFDocument doc(
+        FPDF_LoadMemDocument64(file.data(), file.size(), nullptr));
+    FPDF_FORMFILLINFO form_info = {};
+    form_info.version = 1;
+    ScopedFPDFFormHandle form(
+        FPDFDOC_InitFormFillEnvironment(doc.get(), &form_info));
+    ScopedFPDFPage page(FPDF_LoadPage(doc.get(), 0));
+    FORM_OnAfterLoadPage(page.get(), form.get());
+    const std::string hash = HashBitmap(
+        RenderPageWithFlags(page.get(), form.get(), FPDF_ANNOT).get());
+    FORM_OnBeforeClosePage(page.get(), form.get());
+    return hash;
+  };
+
+  constexpr std::string_view kVisible = "0111101101011001";
+  std::string marked;
+  std::string expected;
+  for (int i = 0; i < 16; ++i) {
+    marked += "/OC /L" + std::to_string(i) + " BDC " + column(i) + "EMC ";
+    if (kVisible[i] == '1') {
+      expected += column(i);
+    }
+  }
+  EXPECT_EQ(hash_of(expected + "1 0 0 rg " + column(19), 0),
+            hash_of(marked, 2000));
+}
+
 TEST_F(FPDFViewEmbedderTest, OptionalContentStates) {
   // Each group has a column of its own.
   auto hash_of = [](std::string_view columns, const std::string& config) {
