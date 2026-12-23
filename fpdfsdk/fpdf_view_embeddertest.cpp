@@ -1267,6 +1267,125 @@ TEST_F(FPDFViewEmbedderTest, FPDFGetPageSizeByIndexF) {
   EXPECT_EQ(1u, doc->GetParsedPageCountForTesting());
 }
 
+// The expression of the layer /A names itself three times, so a read of each
+// name would take 3^33 steps. /B names one array two times.
+TEST_F(FPDFViewEmbedderTest, OptionalContentReadsEachExpressionOnce) {
+  auto hash_of = [](const std::string& content) {
+    const std::string file =
+        "%PDF-1.7\n"
+        "1 0 obj\n<< /Type /Catalog /Pages 2 0 R /OCProperties "
+        "<< /OCGs [8 0 R] /D << /OFF [8 0 R] >> >> >>\nendobj\n"
+        "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"
+        "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 20 20] "
+        "/Contents 4 0 R /Resources << /Properties "
+        "<< /A 5 0 R /B 7 0 R >> >> >>\nendobj\n"
+        "4 0 obj\n<< /Length " +
+        std::to_string(content.size()) + " >>\nstream\n" + content +
+        "\nendstream\nendobj\n"
+        "5 0 obj\n<< /Type /OCMD /VE 6 0 R >>\nendobj\n"
+        "6 0 obj\n[/Or 6 0 R 6 0 R 6 0 R]\nendobj\n"
+        "7 0 obj\n<< /Type /OCMD /VE [/And 9 0 R 9 0 R] >>\nendobj\n"
+        "8 0 obj\n<< /Type /OCG /Name (Off) >>\nendobj\n"
+        "9 0 obj\n[/Not 8 0 R]\nendobj\n"
+        "trailer\n<< /Root 1 0 R >>\n";
+    ScopedFPDFDocument doc(
+        FPDF_LoadMemDocument64(file.data(), file.size(), nullptr));
+    ScopedFPDFPage page(FPDF_LoadPage(doc.get(), 0));
+    return HashBitmap(RenderPage(page.get()).get());
+  };
+  const std::string blue = "0 0 1 rg 10 0 10 20 re f";
+  EXPECT_NE(hash_of(""), hash_of(blue));
+  EXPECT_EQ(hash_of(blue), hash_of("/OC /A BDC 1 0 0 rg 0 0 10 20 re f EMC "
+                                   "/OC /B BDC " +
+                                   blue + " EMC"));
+}
+
+// Each entry of /Configs names one dictionary, and its /Intent is not for the
+// view. So a read of the intent at each entry would take 10^10 steps, and /D
+// counts.
+TEST_F(FPDFViewEmbedderTest, OptionalContentReadsEachIntentOnce) {
+  auto hash_of = [](const std::string& content) {
+    constexpr int kCount = 100000;
+    std::string configs;
+    std::string intents;
+    for (int i = 0; i < kCount; ++i) {
+      configs += "6 0 R ";
+      intents += "/A ";
+    }
+    const std::string file =
+        "%PDF-1.7\n"
+        "1 0 obj\n<< /Type /Catalog /Pages 2 0 R /OCProperties "
+        "<< /OCGs [5 0 R] /D << /OFF [5 0 R] >> /Configs [" +
+        configs +
+        "] >> >>\nendobj\n"
+        "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"
+        "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 20 20] "
+        "/Contents 4 0 R /Resources << /Properties << /A 5 0 R >> >> >>\n"
+        "endobj\n"
+        "4 0 obj\n<< /Length " +
+        std::to_string(content.size()) + " >>\nstream\n" + content +
+        "\nendstream\nendobj\n"
+        "5 0 obj\n<< /Type /OCG /Name (Off) >>\nendobj\n"
+        "6 0 obj\n<< /Intent 7 0 R >>\nendobj\n"
+        "7 0 obj\n[" + intents + "]\nendobj\n"
+        "trailer\n<< /Root 1 0 R >>\n";
+    ScopedFPDFDocument doc(
+        FPDF_LoadMemDocument64(file.data(), file.size(), nullptr));
+    ScopedFPDFPage page(FPDF_LoadPage(doc.get(), 0));
+    return HashBitmap(RenderPage(page.get()).get());
+  };
+  const std::string red = "1 0 0 rg 0 0 10 20 re f";
+  EXPECT_NE(hash_of(""), hash_of(red));
+  EXPECT_EQ(hash_of(""), hash_of("/OC /A BDC " + red + " EMC"));
+}
+
+TEST_F(FPDFViewEmbedderTest, OptionalContentStates) {
+  // Each group has a column of its own.
+  auto hash_of = [](std::string_view columns, const std::string& config) {
+    std::string content;
+    std::string groups;
+    for (char name : columns) {
+      const std::string letter(1, name);
+      content += "/OC /" + letter + " BDC " +
+                 std::to_string(2 * (name - 'A')) + " 0 1 20 re f EMC ";
+    }
+    for (int i = 0; i < 6; ++i) {
+      groups += std::to_string(5 + i) +
+                " 0 obj\n<< /Type /OCG /Name (a) >>\nendobj\n";
+    }
+    const std::string file =
+        "%PDF-1.7\n"
+        "1 0 obj\n<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs "
+        "[5 0 R 6 0 R 7 0 R 8 0 R 9 0 R] /D << " +
+        config +
+        " >> >> >>\nendobj\n"
+        "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"
+        "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 20 20] "
+        "/Contents 4 0 R /Resources << /Properties << /A 5 0 R /B 6 0 R "
+        "/C 7 0 R /D 8 0 R /E 9 0 R /F 10 0 R >> >> >>\nendobj\n"
+        "4 0 obj\n<< /Length " +
+        std::to_string(content.size()) + " >>\nstream\n" + content +
+        "\nendstream\nendobj\n" + groups +
+        "trailer\n<< /Root 1 0 R >>\n";
+    ScopedFPDFDocument doc(
+        FPDF_LoadMemDocument64(file.data(), file.size(), nullptr));
+    ScopedFPDFPage page(FPDF_LoadPage(doc.get(), 0));
+    return HashBitmap(RenderPage(page.get()).get());
+  };
+  // /OFF counts more than /ON, the last entry of /AS counts more than both,
+  // and the document does not list F.
+  const std::string on = "/View << /ViewState /ON >>";
+  const std::string off = "/View << /ViewState /OFF >>";
+  EXPECT_EQ(hash_of("ADEF", ""),
+            hash_of("ABCDEF",
+                    "/ON [6 0 R] /OFF [6 0 R 7 0 R 8 0 R 10 0 R] /AS ["
+                    "<< /Event /View /OCGs [8 0 R 9 0 R 7 0 R] " + on + " >> "
+                    "<< /Event /View /OCGs [7 0 R] " + off + " >> "
+                    "<< /Event /Print /OCGs [5 0 R] " + off + " >>]"));
+  EXPECT_EQ(hash_of("BF", ""),
+            hash_of("ABCDEF", "/BaseState /OFF /ON [6 0 R]"));
+}
+
 TEST_F(FPDFViewEmbedderTest, FPDFGetPageSizeByIndex) {
   ASSERT_TRUE(OpenDocument("rectangles.pdf"));
 

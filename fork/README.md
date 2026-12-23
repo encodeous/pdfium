@@ -174,6 +174,14 @@ The changes, in the commits on top of upstream (their messages give the details)
    overflow in FreeType. `7621defffc17` (2026-12-11) refuses a JPEG 2000 image wider or taller than 64M - 1
    samples, because the inverse DWT of OpenJPEG computes its indices in 32 bits. The fork adds the unit test
    `fxcodec.CreateRefusesImageOf64MColumns`.
+15. **Read each expression of the optional content one time.** A `/VE` array can name one array many times, also itself.
+   Upstream read it again at each name, up to 32 levels deep, so a file of 1 kB could take years and no cancel ended it.
+   Now `CPDF_OCContext` keeps the value of each expression array and of each membership dictionary, as it keeps the
+   state of each layer. An array that names itself reads as false there. Upstream also searched the lists of the
+   configuration again for each layer, so a file of 100,000 layers took minutes. Now one pass over the lists gives each
+   layer its state. An `/Intent` array that many layers or configurations name is also read one time. With the embedder
+   tests `FPDFViewEmbedderTest.OptionalContentReadsEachExpressionOnce`, `OptionalContentReadsEachIntentOnce` and
+   `OptionalContentStates`.
 
 ## Building
 
