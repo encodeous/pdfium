@@ -190,6 +190,10 @@ The changes, in the commits on top of upstream (their messages give the details)
    counts also with no `/AS`, and a configuration of `/Configs` for the view counts before `/D`. An `/OCGs` array that
    many membership dictionaries name is read one time, and a stop ends the draw of the form fields. With the embedder
    test `FPDFViewEmbedderTest.OptionalContentReadsEachListOnce`.
+17. **Tell where each object is read from** (`FPDF_GetObjectPlaces` and `FPDF_GetFileTable`, experimental). They give the
+   place in the file of each object, or its object stream and index, the catalog, and whether the document rebuilt the
+   file. So an embedder with a parser of its own can tell that both read the same objects of a damaged file. With the
+   embedder tests `FPDFViewEmbedderTest.GetObjectPlaces` and `GetFileTableTellsALateRebuild`.
 
 ## Building
 

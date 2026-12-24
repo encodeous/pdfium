@@ -548,6 +548,8 @@ int CheckPDFiumCApi() {
     CHK(FPDF_GetNamedDest);
     CHK(FPDF_GetNamedDestByName);
     CHK(FPDF_GetPageBoundingBox);
+    CHK(FPDF_GetFileTable);
+    CHK(FPDF_GetObjectPlaces);
     CHK(FPDF_GetPageCount);
     CHK(FPDF_GetPageHeight);
     CHK(FPDF_GetPageHeightF);
