@@ -12,6 +12,7 @@
 #include "core/fpdfapi/parser/cpdf_document.h"
 #include "core/fpdfapi/render/cpdf_pagerendercontext.h"
 #include "core/fpdfapi/render/cpdf_rendercontext.h"
+#include "core/fpdfapi/render/cpdf_renderoptions.h"
 #include "core/fpdfdoc/cpdf_annotlist.h"
 #include "core/fpdfdoc/cpdf_viewerpreferences.h"
 #include "core/fpdftext/cpdf_textpage.h"
@@ -124,7 +125,8 @@ FPDF_EXPORT FPDF_BOOL FPDF_CALLCONV FPDFPage_PrepareAnnots(FPDF_PAGE page) {
                              pPage->GetMutablePageResources(),
                              pPage->GetPageImageCache());
   for (bool printing : {false, true}) {
-    list->DisplayAnnots(&context, printing, CFX_Matrix(),
+    // With no optional content, so also those that a layer hides now.
+    list->DisplayAnnots(&context, CPDF_RenderOptions(), printing, CFX_Matrix(),
                         /*bShowWidget=*/false, /*generate_ap=*/true);
   }
   if (fxcrt::WorkMeter::Stopped()) {

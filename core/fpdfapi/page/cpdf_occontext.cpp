@@ -6,6 +6,8 @@
 
 #include "core/fpdfapi/page/cpdf_occontext.h"
 
+#include <set>
+
 #include "core/fpdfapi/page/cpdf_pageobject.h"
 #include "core/fpdfapi/parser/cpdf_array.h"
 #include "core/fpdfapi/parser/cpdf_dictionary.h"
@@ -14,60 +16,8 @@
 
 namespace {
 
-bool HasIntent(const CPDF_Dictionary* dict,
-               ByteStringView csElement,
-               ByteStringView csDef) {
-  RetainPtr<const CPDF_Object> pIntent = dict->GetDirectObjectFor("Intent");
-  if (!pIntent) {
-    return csElement == csDef;
-  }
-
-  ByteString bsIntent;
-  if (const CPDF_Array* pArray = pIntent->AsArray()) {
-    for (size_t i = 0; i < pArray->size(); i++) {
-      bsIntent = pArray->GetByteStringAt(i);
-      if (bsIntent == "All" || bsIntent == csElement) {
-        return true;
-      }
-    }
-    return false;
-  }
-  bsIntent = pIntent->GetString();
-  return bsIntent == "All" || bsIntent == csElement;
-}
-
-RetainPtr<const CPDF_Dictionary> GetConfig(CPDF_Document* doc,
-                                           const CPDF_Dictionary* pOCGDict) {
-  DCHECK(pOCGDict);
-  RetainPtr<const CPDF_Dictionary> pOCProperties =
-      doc->GetRoot()->GetDictFor("OCProperties");
-  if (!pOCProperties) {
-    return nullptr;
-  }
-
-  RetainPtr<const CPDF_Array> pOCGs = pOCProperties->GetArrayFor("OCGs");
-  if (!pOCGs) {
-    return nullptr;
-  }
-
-  if (!pOCGs->Contains(pOCGDict)) {
-    return nullptr;
-  }
-
-  RetainPtr<const CPDF_Dictionary> pConfig = pOCProperties->GetDictFor("D");
-  RetainPtr<const CPDF_Array> pConfigArray =
-      pOCProperties->GetArrayFor("Configs");
-  if (!pConfigArray) {
-    return pConfig;
-  }
-
-  for (size_t i = 0; i < pConfigArray->size(); i++) {
-    RetainPtr<const CPDF_Dictionary> pFind = pConfigArray->GetDictAt(i);
-    if (pFind && HasIntent(pFind.Get(), "View", "")) {
-      return pFind;
-    }
-  }
-  return pConfig;
+bool IsViewIntent(const ByteString& bsIntent) {
+  return bsIntent == "All" || bsIntent == "View";
 }
 
 ByteStringView GetUsageTypeString(CPDF_OCContext::UsageType eType) {
@@ -92,62 +42,121 @@ CPDF_OCContext::CPDF_OCContext(CPDF_Document* doc, UsageType eUsageType)
 
 CPDF_OCContext::~CPDF_OCContext() = default;
 
+bool CPDF_OCContext::HasViewIntent(const CPDF_Dictionary* dict,
+                                   bool bDefault) const {
+  RetainPtr<const CPDF_Object> pIntent = dict->GetDirectObjectFor("Intent");
+  if (!pIntent) {
+    return bDefault;
+  }
+
+  const CPDF_Array* pArray = pIntent->AsArray();
+  if (!pArray) {
+    return IsViewIntent(pIntent->GetString());
+  }
+
+  const auto [it, is_new] =
+      intent_cache_.try_emplace(pdfium::WrapRetain(pArray), false);
+  if (is_new) {
+    for (size_t i = 0; !it->second && i < pArray->size(); i++) {
+      it->second = IsViewIntent(pArray->GetByteStringAt(i));
+    }
+  }
+  return it->second;
+}
+
+RetainPtr<const CPDF_Dictionary> CPDF_OCContext::GetConfig(
+    const CPDF_Dictionary* pOCProperties) const {
+  RetainPtr<const CPDF_Dictionary> pConfig = pOCProperties->GetDictFor("D");
+  RetainPtr<const CPDF_Array> pConfigArray =
+      pOCProperties->GetArrayFor("Configs");
+  if (!pConfigArray) {
+    return pConfig;
+  }
+
+  for (size_t i = 0; i < pConfigArray->size(); i++) {
+    RetainPtr<const CPDF_Dictionary> pFind = pConfigArray->GetDictAt(i);
+    if (pFind && HasViewIntent(pFind.Get(), /*bDefault=*/false)) {
+      return pFind;
+    }
+  }
+  return pConfig;
+}
+
+CPDF_OCContext::States CPDF_OCContext::LoadConfigStates(
+    ByteStringView config) const {
+  States states;
+  RetainPtr<const CPDF_Dictionary> pOCProperties =
+      document_->GetRoot()->GetDictFor("OCProperties");
+  RetainPtr<const CPDF_Array> pOCGs =
+      pOCProperties ? pOCProperties->GetArrayFor("OCGs") : nullptr;
+  RetainPtr<const CPDF_Dictionary> pConfig =
+      pOCGs ? GetConfig(pOCProperties.Get()) : nullptr;
+  if (!pConfig) {
+    return states;
+  }
+
+  const bool bBase = pConfig->GetByteStringFor("BaseState", "ON") != "OFF";
+  for (size_t i = 0; i < pOCGs->size(); i++) {
+    states.try_emplace(pOCGs->GetDirectObjectAt(i), bBase);
+  }
+  for (bool bState : {true, false}) {
+    RetainPtr<const CPDF_Array> pArray =
+        pConfig->GetArrayFor(bState ? "ON" : "OFF");
+    for (size_t i = 0; pArray && i < pArray->size(); i++) {
+      auto it = states.find(pArray->GetDirectObjectAt(i));
+      if (it != states.end()) {
+        it->second = bState;
+      }
+    }
+  }
+
+  RetainPtr<const CPDF_Array> pArray = pConfig->GetArrayFor("AS");
+  if (!pArray) {
+    return states;
+  }
+
+  // The last entry for a group counts. So read the entries from the last one,
+  // and take each array and each group of an array one time. Many entries can
+  // name one array.
+  ByteString csFind({config, "State"});
+  std::set<RetainPtr<const CPDF_Object>> seen;
+  for (size_t n = pArray->size(); n > 0; n--) {
+    RetainPtr<const CPDF_Dictionary> pUsage = pArray->GetDictAt(n - 1);
+    if (!pUsage || pUsage->GetByteStringFor("Event", "View") != config) {
+      continue;
+    }
+
+    RetainPtr<const CPDF_Array> pGroups = pUsage->GetArrayFor("OCGs");
+    RetainPtr<const CPDF_Dictionary> pState = pUsage->GetDictFor(config);
+    if (!pGroups || !pState || !seen.insert(pGroups).second) {
+      continue;
+    }
+
+    const bool bState =
+        pState->GetByteStringFor(csFind.AsStringView()) != "OFF";
+    for (size_t i = 0; i < pGroups->size(); i++) {
+      auto it = states.find(pGroups->GetDirectObjectAt(i));
+      if (it != states.end() && seen.insert(it->first).second) {
+        it->second = bState;
+      }
+    }
+  }
+  return states;
+}
+
 bool CPDF_OCContext::LoadOCGStateFromConfig(
     ByteStringView config,
     const CPDF_Dictionary* pOCGDict) const {
-  RetainPtr<const CPDF_Dictionary> pConfig = GetConfig(document_, pOCGDict);
-  if (!pConfig) {
-    return true;
+  if (!config_states_) {
+    config_states_ = LoadConfigStates(config);
   }
-
-  bool bState = pConfig->GetByteStringFor("BaseState", "ON") != "OFF";
-  RetainPtr<const CPDF_Array> pArray = pConfig->GetArrayFor("ON");
-  if (pArray && pArray->Contains(pOCGDict)) {
-    bState = true;
-  }
-
-  pArray = pConfig->GetArrayFor("OFF");
-  if (pArray && pArray->Contains(pOCGDict)) {
-    bState = false;
-  }
-
-  pArray = pConfig->GetArrayFor("AS");
-  if (!pArray) {
-    return bState;
-  }
-
-  ByteString csFind({config, "State"});
-  for (size_t i = 0; i < pArray->size(); i++) {
-    RetainPtr<const CPDF_Dictionary> pUsage = pArray->GetDictAt(i);
-    if (!pUsage) {
-      continue;
-    }
-
-    if (pUsage->GetByteStringFor("Event", "View") != config) {
-      continue;
-    }
-
-    RetainPtr<const CPDF_Array> pOCGs = pUsage->GetArrayFor("OCGs");
-    if (!pOCGs) {
-      continue;
-    }
-
-    if (!pOCGs->Contains(pOCGDict)) {
-      continue;
-    }
-
-    RetainPtr<const CPDF_Dictionary> pState = pUsage->GetDictFor(config);
-    if (!pState) {
-      continue;
-    }
-
-    bState = pState->GetByteStringFor(csFind.AsStringView()) != "OFF";
-  }
-  return bState;
+  // A group that the document does not list is visible.
+  const auto it = config_states_->find(pOCGDict);
+  return it == config_states_->end() || it->second;
 }
 
 bool CPDF_OCContext::LoadOCGState(const CPDF_Dictionary* pOCGDict) const {
-  if (!HasIntent(pOCGDict, "View", "View")) {
+  if (!HasViewIntent(pOCGDict, /*bDefault=*/true)) {
     return true;
   }
 
@@ -204,6 +213,18 @@ bool CPDF_OCContext::GetOCGVE(const CPDF_Array* pExpression, int nLevel) const {
     return false;
   }
 
+  // An array that names itself reads as false there, as one that nests too
+  // deep.
+  const auto [it, is_new] =
+      ve_cache_.try_emplace(pdfium::WrapRetain(pExpression), false);
+  if (is_new) {
+    it->second = LoadOCGVE(pExpression, nLevel);
+  }
+  return it->second;
+}
+
+bool CPDF_OCContext::LoadOCGVE(const CPDF_Array* pExpression,
+                               int nLevel) const {
   ByteString csOperator = pExpression->GetByteStringAt(0);
   if (csOperator == "Not") {
     RetainPtr<const CPDF_Object> pOCGObj = pExpression->GetDirectObjectAt(1);
@@ -271,29 +292,29 @@ bool CPDF_OCContext::LoadOCMDState(const CPDF_Dictionary* pOCMDDict) const {
     return true;
   }
 
-  bool bState = (csP == "AllOn" || csP == "AllOff");
-  // At least one entry of OCGs needs to be a valid dictionary for it to be
-  // considered present. See "OCGs" in Table 99 in the ISO 32000-1:2008 spec.
-  bool bValidEntrySeen = false;
-  for (size_t i = 0; i < pArray->size(); i++) {
-    bool bItem = true;
-    RetainPtr<const CPDF_Dictionary> pItemDict = pArray->GetDictAt(i);
-    if (!pItemDict) {
-      continue;
-    }
-
-    bValidEntrySeen = true;
-    bItem = GetOCGVisible(pItemDict.Get());
-
-    if ((csP == "AnyOn" && bItem) || (csP == "AnyOff" && !bItem)) {
-      return true;
-    }
-    if ((csP == "AllOn" && !bItem) || (csP == "AllOff" && bItem)) {
-      return false;
+  const auto [it, is_new] =
+      list_cache_.try_emplace(pdfium::WrapRetain(pArray));
+  ListStates& states = it->second;
+  if (is_new) {
+    for (size_t i = 0;
+         !(states.any_on && states.any_off) && i < pArray->size(); i++) {
+      RetainPtr<const CPDF_Dictionary> pItemDict = pArray->GetDictAt(i);
+      if (pItemDict) {
+        (GetOCGVisible(pItemDict.Get()) ? states.any_on : states.any_off) =
+            true;
+      }
     }
   }
 
-  return !bValidEntrySeen || bState;
+  // At least one entry of OCGs needs to be a valid dictionary for it to be
+  // considered present. See "OCGs" in Table 99 in the ISO 32000-1:2008 spec.
+  if (!states.any_on && !states.any_off) {
+    return true;
+  }
+  return (csP == "AnyOn" && states.any_on) ||
+         (csP == "AnyOff" && states.any_off) ||
+         (csP == "AllOn" && !states.any_off) ||
+         (csP == "AllOff" && !states.any_on);
 }
 
 bool CPDF_OCContext::CheckOCGDictVisible(
@@ -306,5 +327,13 @@ bool CPDF_OCContext::CheckOCGDictVisible(
   if (csType == "OCG") {
     return GetOCGVisible(pOCGDict);
   }
-  return LoadOCMDState(pOCGDict);
+
+  const auto it = ocmd_cache_.find(pOCGDict);
+  if (it != ocmd_cache_.end()) {
+    return it->second;
+  }
+
+  bool state = LoadOCMDState(pOCGDict);
+  ocmd_cache_[pdfium::WrapRetain(pOCGDict)] = state;
+  return state;
 }

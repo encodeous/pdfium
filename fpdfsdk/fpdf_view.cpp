@@ -19,6 +19,7 @@
 #include "core/fpdfapi/page/cpdf_pageimagecache.h"
 #include "core/fpdfapi/page/cpdf_pagemodule.h"
 #include "core/fpdfapi/parser/cpdf_array.h"
+#include "core/fpdfapi/parser/cpdf_cross_ref_table.h"
 #include "core/fpdfapi/parser/cpdf_dictionary.h"
 #include "core/fpdfapi/parser/cpdf_document.h"
 #include "core/fpdfapi/parser/cpdf_name.h"
@@ -1250,6 +1251,59 @@ FPDF_GetPageSizeByIndexF(FPDF_DOCUMENT document,
   size->width = page->GetPageWidth();
   size->height = page->GetPageHeight();
   return true;
+}
+
+FPDF_EXPORT FPDF_BOOL FPDF_CALLCONV FPDF_GetFileTable(FPDF_DOCUMENT document,
+                                                      unsigned int* root,
+                                                      unsigned int* info,
+                                                      FPDF_BOOL* rebuilt) {
+  CPDF_Document* doc = CPDFDocumentFromFPDFDocument(document);
+  if (!doc || !doc->GetParser() || !root || !info || !rebuilt) {
+    return false;
+  }
+
+  const CPDF_Parser* parser = doc->GetParser();
+  const uint32_t info_number = parser->GetInfoObjNum();
+  *root = parser->GetRootObjNum();
+  *info = info_number == CPDF_Object::kInvalidObjNum ? 0 : info_number;
+  *rebuilt = parser->was_rebuilt();
+  return true;
+}
+
+FPDF_EXPORT unsigned long FPDF_CALLCONV
+FPDF_GetObjectPlaces(FPDF_DOCUMENT document,
+                     unsigned int first,
+                     FPDF_OBJECT_PLACE* places,
+                     unsigned long count) {
+  CPDF_Document* doc = CPDFDocumentFromFPDFDocument(document);
+  if (!doc || !doc->GetParser() || !places) {
+    return 0;
+  }
+
+  const auto& table = doc->GetParser()->GetObjectPlaces();
+  unsigned long written = 0;
+  for (auto it = table.lower_bound(first); it != table.end(); ++it) {
+    const CPDF_CrossRefTable::ObjectInfo& info = it->second;
+    if (info.type == CPDF_CrossRefTable::ObjectType::kFree) {
+      continue;
+    }
+    if (written == count) {
+      break;
+    }
+    FPDF_OBJECT_PLACE place = {it->first, info.gennum, FPDF_PLACE_IN_FILE, 0,
+                               0};
+    if (info.type == CPDF_CrossRefTable::ObjectType::kCompressed) {
+      place.type = FPDF_PLACE_IN_STREAM;
+      place.stream = info.archive.obj_num;
+      place.place = info.archive.obj_index;
+    } else {
+      place.place = static_cast<unsigned long long>(info.pos);
+    }
+    // SAFETY: `written` is less than `count`, the room that the caller gives.
+    UNSAFE_BUFFERS(places[written] = place);
+    ++written;
+  }
+  return written;
 }
 
 FPDF_EXPORT int FPDF_CALLCONV FPDF_GetPageSizeByIndex(FPDF_DOCUMENT document,

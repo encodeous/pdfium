@@ -917,6 +917,68 @@ FPDF_GetPageSizeByIndexF(FPDF_DOCUMENT document,
                          int page_index,
                          FS_SIZEF* size);
 
+// Experimental API.
+// Function: FPDF_GetFileTable
+//          Get what the document read of the cross-reference data of its file.
+// Parameters:
+//          document    -   Handle to document. Returned by FPDF_LoadDocument().
+//          root        -   Receives the number of the catalog.
+//          info        -   Receives the number of the information dictionary, or
+//                          0 when the trailer names none.
+//          rebuilt     -   Receives whether a scan of the file made the places of
+//                          the objects.
+// Return value:
+//          True if succeeds. False for an error, and for a document with no file.
+// Comments:
+//          The document can keep a catalog that it read before the scan. Then the
+//          place of the catalog that FPDF_GetObjectPlaces() gives can be that of
+//          another definition.
+FPDF_EXPORT FPDF_BOOL FPDF_CALLCONV FPDF_GetFileTable(FPDF_DOCUMENT document,
+                                                      unsigned int* root,
+                                                      unsigned int* info,
+                                                      FPDF_BOOL* rebuilt);
+
+#define FPDF_PLACE_IN_FILE 1    // The object is in the file itself.
+#define FPDF_PLACE_IN_STREAM 2  // The object is in an object stream.
+
+// Experimental API.
+// Where the document reads an object from.
+typedef struct FPDF_OBJECT_PLACE_ {
+  // The number of the object.
+  unsigned int number;
+  // The generation of the object, as 16 bits.
+  unsigned int generation;
+  // FPDF_PLACE_IN_FILE or FPDF_PLACE_IN_STREAM.
+  unsigned int type;
+  // The number of the object stream, or 0 for an object in the file itself.
+  unsigned int stream;
+  // The index of the object in |stream|, or the offset of the object from the
+  // header of the file.
+  unsigned long long place;
+} FPDF_OBJECT_PLACE;
+
+// Experimental API.
+// Function: FPDF_GetObjectPlaces
+//          Get where the document reads its objects from.
+// Parameters:
+//          document    -   Handle to document. Returned by FPDF_LoadDocument().
+//          first       -   The least number of an object to give.
+//          places      -   Receives the places, in the order of the numbers.
+//          count       -   The number of places that |places| has room for.
+// Return value:
+//          The number of places written. Less than |count| when no object in use
+//          follows. 0 for an error too.
+// Comments:
+//          The call gives what the document found at its open, and parses
+//          nothing. An embedder with a parser of its own can tell that both
+//          parsers read the same objects of a damaged file. Nothing checks a
+//          place: it can be outside the file, or hold no object of its number.
+FPDF_EXPORT unsigned long FPDF_CALLCONV
+FPDF_GetObjectPlaces(FPDF_DOCUMENT document,
+                     unsigned int first,
+                     FPDF_OBJECT_PLACE* places,
+                     unsigned long count);
+
 // Function: FPDF_GetPageSizeByIndex
 //          Get the size of the page at the given index.
 // Parameters:

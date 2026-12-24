@@ -20,6 +20,7 @@
 #include "constants/font_encodings.h"
 #include "constants/form_fields.h"
 #include "constants/page_object.h"
+#include "core/fpdfapi/page/cpdf_occontext.h"
 #include "core/fpdfapi/page/cpdf_page.h"
 #include "core/fpdfapi/page/cpdf_pageobject.h"
 #include "core/fpdfapi/parser/cpdf_array.h"
@@ -118,6 +119,10 @@ int ParserAnnots(CPDF_Document* pSourceDoc,
     return FLATTEN_NOTHINGTODO;
   }
 
+  // An annotation whose /OC is off is not drawn, so it does not become content.
+  auto optional_content = pdfium::MakeRetain<CPDF_OCContext>(
+      pSourceDoc, nUsage == FLAT_NORMALDISPLAY ? CPDF_OCContext::kView
+                                               : CPDF_OCContext::kPrint);
   CPDF_ArrayLocker locker(pAnnots);
   for (const auto& pAnnot : locker) {
     RetainPtr<CPDF_Dictionary> pAnnotDict =
@@ -134,6 +139,11 @@ int ParserAnnots(CPDF_Document* pSourceDoc,
 
     int nAnnotFlag = pAnnotDict->GetIntegerFor("F");
     if (nAnnotFlag & pdfium::annotation_flags::kHidden) {
+      continue;
+    }
+
+    if (!optional_content->CheckOCGDictVisible(
+            pAnnotDict->GetDictFor(pdfium::annotation::kOC).Get())) {
       continue;
     }
 

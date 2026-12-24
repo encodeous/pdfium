@@ -104,6 +104,11 @@ class CPDF_Parser {
     return security_handler_;
   }
   bool IsObjectFree(uint32_t objnum) const;
+  // The place of each object, by its number.
+  const std::map<uint32_t, CPDF_CrossRefTable::ObjectInfo>& GetObjectPlaces()
+      const {
+    return cross_ref_table_->objects_info();
+  }
 
   int GetFileVersion() const { return file_version_; }
   bool IsXRefStream() const { return xref_stream_; }
@@ -115,6 +120,9 @@ class CPDF_Parser {
   }
 
   bool xref_table_rebuilt() const { return xref_table_rebuilt_; }
+  // Whether a scan of the file made the places, at any step of the parse. A
+  // rebuild that comes after the first read of the catalog counts too.
+  bool was_rebuilt() const { return was_rebuilt_; }
 
   std::vector<unsigned int> GetTrailerEnds();
   bool WriteToArchive(IFX_ArchiveStream* archive, FX_FILESIZE src_size);
@@ -194,6 +202,7 @@ class CPDF_Parser {
   bool has_parsed_ = false;
   bool xref_stream_ = false;
   bool xref_table_rebuilt_ = false;
+  bool was_rebuilt_ = false;
   int file_version_ = 0;
   uint32_t metadata_objnum_ = 0;
   // cross_ref_table_ must be destroyed after security_handler_ due to the

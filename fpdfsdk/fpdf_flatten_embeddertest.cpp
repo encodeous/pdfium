@@ -3,6 +3,7 @@
 // found in the LICENSE file.
 
 #include "build/build_config.h"
+#include "core/fxcrt/compiler_specific.h"
 #include "core/fxge/cfx_renderdevice.h"
 #include "public/fpdf_flatten.h"
 #include "public/fpdfview.h"
@@ -199,4 +200,36 @@ TEST_F(FPDFFlattenEmbedderTest, FlattenSharedWidgetAnnotKeepsAcroForm) {
   ScopedSavedDoc saved_doc = OpenScopedSavedDocument();
   ASSERT_TRUE(saved_doc);
   EXPECT_EQ(FORMTYPE_NONE, FPDF_GetFormType(saved_doc.get()));
+}
+
+TEST_F(FPDFFlattenEmbedderTest, OptionalContentOfAnnotations) {
+  // A square at the bottom and a text field at the top, each time one on a
+  // group that is off (left) and one on a group that is on (right).
+  auto expect_drawn = [](const ScopedFPDFBitmap& bitmap) {
+    ASSERT_TRUE(bitmap);
+    auto is_white = [&](int x, int y) {
+      const uint8_t* row = UNSAFE_TODO(
+          static_cast<const uint8_t*>(FPDFBitmap_GetBuffer(bitmap.get())) +
+          y * FPDFBitmap_GetStride(bitmap.get()));
+      return UNSAFE_TODO(row[4 * x] == 0xff && row[4 * x + 1] == 0xff &&
+                         row[4 * x + 2] == 0xff);
+    };
+    EXPECT_TRUE(is_white(20, 80));
+    EXPECT_FALSE(is_white(70, 80));
+    EXPECT_TRUE(is_white(20, 30));
+    EXPECT_FALSE(is_white(70, 30));
+  };
+
+  ASSERT_TRUE(OpenDocument("annotation_optional_content.pdf"));
+  ScopedPage page = LoadScopedPage(0);
+  ASSERT_TRUE(page);
+  expect_drawn(RenderLoadedPageWithFlags(page.get(), FPDF_ANNOT));
+
+  EXPECT_EQ(FLATTEN_SUCCESS, FPDFPage_Flatten(page.get(), FLAT_NORMALDISPLAY));
+  EXPECT_TRUE(FPDF_SaveAsCopy(document(), this, 0));
+  ScopedSavedDoc saved_doc = OpenScopedSavedDocument();
+  ASSERT_TRUE(saved_doc);
+  ScopedSavedPage saved_page = LoadScopedSavedPage(0);
+  ASSERT_TRUE(saved_page);
+  expect_drawn(RenderSavedPageWithFlags(saved_page.get(), FPDF_ANNOT));
 }

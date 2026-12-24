@@ -21,15 +21,19 @@ class CPDF_Annot;
 class CPDF_Document;
 class CPDF_Page;
 class CPDF_RenderContext;
+class CPDF_RenderOptions;
 
 class CPDF_AnnotList final : public CPDF_PageRenderContext::AnnotListIface {
  public:
   explicit CPDF_AnnotList(CPDF_Page* pPage);
   ~CPDF_AnnotList() override;
 
+  // Does not draw an annotation whose /OC is off in the optional content of
+  // `options`.
   // With `generate_ap`, generates the missing appearances, which writes to
   // the document. Without it, threads display one list at once.
   void DisplayAnnots(CPDF_RenderContext* context,
+                     const CPDF_RenderOptions& options,
                      bool bPrinting,
                      const CFX_Matrix& mtUser2Device,
                      bool bShowWidget,
@@ -41,6 +45,7 @@ class CPDF_AnnotList final : public CPDF_PageRenderContext::AnnotListIface {
 
  private:
   void DisplayPass(CPDF_RenderContext* context,
+                   const CPDF_RenderOptions& options,
                    bool bPrinting,
                    const CFX_Matrix& mtMatrix,
                    bool bWidget,

@@ -174,6 +174,26 @@ The changes, in the commits on top of upstream (their messages give the details)
    overflow in FreeType. `7621defffc17` (2026-12-11) refuses a JPEG 2000 image wider or taller than 64M - 1
    samples, because the inverse DWT of OpenJPEG computes its indices in 32 bits. The fork adds the unit test
    `fxcodec.CreateRefusesImageOf64MColumns`.
+15. **Read each expression of the optional content one time.** A `/VE` array can name one array many times, also itself.
+   Upstream read it again at each name, up to 32 levels deep, so a file of 1 kB could take years and no cancel ended it.
+   Now `CPDF_OCContext` keeps the value of each expression array and of each membership dictionary, as it keeps the
+   state of each layer. An array that names itself reads as false there. Upstream also searched the lists of the
+   configuration again for each layer, so a file of 100,000 layers took minutes. Now one pass over the lists gives each
+   layer its state. An `/Intent` array that many layers or configurations name is also read one time. With the embedder
+   tests `FPDFViewEmbedderTest.OptionalContentReadsEachExpressionOnce`, `OptionalContentReadsEachIntentOnce` and
+   `OptionalContentStates`.
+16. **Hide an annotation whose `/OC` is off.** Upstream reads the optional content of the page content only, so an
+   annotation or a form field on a hidden layer draws. Now each render and each draw of the form fields leaves it out,
+   and `FPDFPage_Flatten` does not make it part of the page. With the embedder test
+   `FPDFFlattenEmbedderTest.OptionalContentOfAnnotations` (`annotation_optional_content.in`).
+   An annotation follows the rules that upstream has for the page content. So a `/ViewState` in the `/Usage` of a layer
+   counts also with no `/AS`, and a configuration of `/Configs` for the view counts before `/D`. An `/OCGs` array that
+   many membership dictionaries name is read one time, and a stop ends the draw of the form fields. With the embedder
+   test `FPDFViewEmbedderTest.OptionalContentReadsEachListOnce`.
+17. **Tell where each object is read from** (`FPDF_GetObjectPlaces` and `FPDF_GetFileTable`, experimental). They give the
+   place in the file of each object, or its object stream and index, the catalog, and whether the document rebuilt the
+   file. So an embedder with a parser of its own can tell that both read the same objects of a damaged file. With the
+   embedder tests `FPDFViewEmbedderTest.GetObjectPlaces` and `GetFileTableTellsALateRebuild`.
 
 ## Building
 

@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "constants/annotation_common.h"
 #include "core/fpdfapi/parser/cpdf_dictionary.h"
 #include "core/fpdfapi/parser/cpdf_document.h"
 #include "core/fpdfapi/render/cpdf_renderoptions.h"
@@ -23,6 +24,7 @@
 #include "fpdfsdk/cpdfsdk_annot.h"
 #include "fpdfsdk/cpdfsdk_annotiteration.h"
 #include "fpdfsdk/cpdfsdk_annotiterator.h"
+#include "fpdfsdk/cpdfsdk_baannot.h"
 #include "fpdfsdk/cpdfsdk_formfillenvironment.h"
 #include "fpdfsdk/cpdfsdk_helpers.h"
 #include "fpdfsdk/cpdfsdk_interactiveform.h"
@@ -98,6 +100,16 @@ void CPDFSDK_PageView::PageView_OnDraw(CFX_RenderDevice* pDevice,
   // for pdf/static xfa.
   auto annot_iteration = CPDFSDK_AnnotIteration::CreateForDrawing(this);
   for (const auto& pSDKAnnot : annot_iteration) {
+    if (fxcrt::WorkMeter::Stopped()) {
+      return;
+    }
+    // An annotation whose /OC is off is not drawn.
+    const CPDF_Annot* annot = pSDKAnnot->GetPDFAnnot();
+    if (annot &&
+        !pOptions->CheckOCGDictVisible(
+            annot->GetAnnotDict()->GetDictFor(pdfium::annotation::kOC).Get())) {
+      continue;
+    }
     pSDKAnnot->OnDraw(pDevice, mtUser2Device, pOptions->GetDrawAnnots());
   }
 }

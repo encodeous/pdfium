@@ -5,6 +5,7 @@
 #include <math.h>
 
 #include <algorithm>
+#include <array>
 #include <limits>
 #include <memory>
 #include <string>
@@ -1265,6 +1266,293 @@ TEST_F(FPDFViewEmbedderTest, FPDFGetPageSizeByIndexF) {
   EXPECT_FLOAT_EQ(size.width, FPDF_GetPageWidthF(page.get()));
   EXPECT_FLOAT_EQ(size.height, FPDF_GetPageHeightF(page.get()));
   EXPECT_EQ(1u, doc->GetParsedPageCountForTesting());
+}
+
+// The expression of the layer /A names itself three times, so a read of each
+// name would take 3^33 steps. /B names one array two times.
+TEST_F(FPDFViewEmbedderTest, OptionalContentReadsEachExpressionOnce) {
+  auto hash_of = [](const std::string& content) {
+    const std::string file =
+        "%PDF-1.7\n"
+        "1 0 obj\n<< /Type /Catalog /Pages 2 0 R /OCProperties "
+        "<< /OCGs [8 0 R] /D << /OFF [8 0 R] >> >> >>\nendobj\n"
+        "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"
+        "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 20 20] "
+        "/Contents 4 0 R /Resources << /Properties "
+        "<< /A 5 0 R /B 7 0 R >> >> >>\nendobj\n"
+        "4 0 obj\n<< /Length " +
+        std::to_string(content.size()) + " >>\nstream\n" + content +
+        "\nendstream\nendobj\n"
+        "5 0 obj\n<< /Type /OCMD /VE 6 0 R >>\nendobj\n"
+        "6 0 obj\n[/Or 6 0 R 6 0 R 6 0 R]\nendobj\n"
+        "7 0 obj\n<< /Type /OCMD /VE [/And 9 0 R 9 0 R] >>\nendobj\n"
+        "8 0 obj\n<< /Type /OCG /Name (Off) >>\nendobj\n"
+        "9 0 obj\n[/Not 8 0 R]\nendobj\n"
+        "trailer\n<< /Root 1 0 R >>\n";
+    ScopedFPDFDocument doc(
+        FPDF_LoadMemDocument64(file.data(), file.size(), nullptr));
+    ScopedFPDFPage page(FPDF_LoadPage(doc.get(), 0));
+    return HashBitmap(RenderPage(page.get()).get());
+  };
+  const std::string blue = "0 0 1 rg 10 0 10 20 re f";
+  EXPECT_NE(hash_of(""), hash_of(blue));
+  EXPECT_EQ(hash_of(blue), hash_of("/OC /A BDC 1 0 0 rg 0 0 10 20 re f EMC "
+                                   "/OC /B BDC " +
+                                   blue + " EMC"));
+}
+
+// Each entry of /Configs names one dictionary, and its /Intent is not for the
+// view. So a read of the intent at each entry would take 10^10 steps, and /D
+// counts.
+TEST_F(FPDFViewEmbedderTest, OptionalContentReadsEachIntentOnce) {
+  auto hash_of = [](const std::string& content) {
+    constexpr int kCount = 100000;
+    std::string configs;
+    std::string intents;
+    for (int i = 0; i < kCount; ++i) {
+      configs += "6 0 R ";
+      intents += "/A ";
+    }
+    const std::string file =
+        "%PDF-1.7\n"
+        "1 0 obj\n<< /Type /Catalog /Pages 2 0 R /OCProperties "
+        "<< /OCGs [5 0 R] /D << /OFF [5 0 R] >> /Configs [" +
+        configs +
+        "] >> >>\nendobj\n"
+        "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"
+        "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 20 20] "
+        "/Contents 4 0 R /Resources << /Properties << /A 5 0 R >> >> >>\n"
+        "endobj\n"
+        "4 0 obj\n<< /Length " +
+        std::to_string(content.size()) + " >>\nstream\n" + content +
+        "\nendstream\nendobj\n"
+        "5 0 obj\n<< /Type /OCG /Name (Off) >>\nendobj\n"
+        "6 0 obj\n<< /Intent 7 0 R >>\nendobj\n"
+        "7 0 obj\n[" + intents + "]\nendobj\n"
+        "trailer\n<< /Root 1 0 R >>\n";
+    ScopedFPDFDocument doc(
+        FPDF_LoadMemDocument64(file.data(), file.size(), nullptr));
+    ScopedFPDFPage page(FPDF_LoadPage(doc.get(), 0));
+    return HashBitmap(RenderPage(page.get()).get());
+  };
+  const std::string red = "1 0 0 rg 0 0 10 20 re f";
+  EXPECT_NE(hash_of(""), hash_of(red));
+  EXPECT_EQ(hash_of(""), hash_of("/OC /A BDC " + red + " EMC"));
+}
+
+// Column 0 to 15 give each policy with each list of groups. In the last column,
+// each form field has a membership dictionary of its own. They name one long
+// list, so a read of the list for each field would take 10^9 steps.
+TEST_F(FPDFViewEmbedderTest, OptionalContentReadsEachListOnce) {
+  auto column = [](int i) { return std::to_string(i) + " 0 1 20 re f "; };
+  auto hash_of = [](const std::string& content, int fields) {
+    std::string refs;
+    std::string objects;
+    for (int i = 0; i < fields; ++i) {
+      const std::string number = std::to_string(100 + i);
+      refs += number + " 0 R ";
+      objects += number +
+                 " 0 obj\n<< /Type /Annot /Subtype /Widget /FT /Tx /T (a" +
+                 number +
+                 ") /Rect [19 0 20 20] /F 4 /AP << /N 8 0 R >> "
+                 "/OC << /Type /OCMD /P /AllOff /OCGs 14 0 R >> >>\nendobj\n";
+    }
+    std::string properties;
+    int marks = 0;
+    for (const char* policy : {"AnyOn", "AnyOff", "AllOn", "AllOff"}) {
+      for (int list = 10; list < 14; ++list) {
+        properties += "/L" + std::to_string(marks++) + " << /Type /OCMD /P /" +
+                      policy + " /OCGs " + std::to_string(list) + " 0 R >> ";
+      }
+    }
+    std::string long_list;
+    for (int i = 0; fields && i < 500000; ++i) {
+      long_list += "5 0 R ";
+    }
+    const std::string file =
+        "%PDF-1.7\n"
+        "1 0 obj\n<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [" +
+        refs +
+        "] >> /OCProperties << /OCGs [5 0 R 6 0 R] /D << /OFF [5 0 R] >> >> "
+        ">>\nendobj\n"
+        "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"
+        "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 20 20] "
+        "/Contents 4 0 R /Annots [" + refs +
+        "] /Resources << /Properties << " + properties +
+        ">> >> >>\nendobj\n"
+        "4 0 obj\n<< /Length " +
+        std::to_string(content.size()) + " >>\nstream\n" + content +
+        "\nendstream\nendobj\n"
+        "5 0 obj\n<< /Type /OCG /Name (Off) >>\nendobj\n"
+        "6 0 obj\n<< /Type /OCG /Name (On) >>\nendobj\n"
+        "8 0 obj\n<< /Type /XObject /Subtype /Form /BBox [0 0 1 20] "
+        "/Length 22 >>\nstream\n1 0 0 rg 0 0 1 20 re f\nendstream\nendobj\n"
+        "10 0 obj\n[5 0 R]\nendobj\n"
+        "11 0 obj\n[6 0 R]\nendobj\n"
+        "12 0 obj\n[5 0 R 6 0 R]\nendobj\n"
+        "13 0 obj\n[null]\nendobj\n"
+        "14 0 obj\n[" + long_list + "]\nendobj\n" + objects +
+        "trailer\n<< /Root 1 0 R >>\n";
+    ScopedFPDFDocument doc(
+        FPDF_LoadMemDocument64(file.data(), file.size(), nullptr));
+    FPDF_FORMFILLINFO form_info = {};
+    form_info.version = 1;
+    ScopedFPDFFormHandle form(
+        FPDFDOC_InitFormFillEnvironment(doc.get(), &form_info));
+    ScopedFPDFPage page(FPDF_LoadPage(doc.get(), 0));
+    FORM_OnAfterLoadPage(page.get(), form.get());
+    const std::string hash = HashBitmap(
+        RenderPageWithFlags(page.get(), form.get(), FPDF_ANNOT).get());
+    FORM_OnBeforeClosePage(page.get(), form.get());
+    return hash;
+  };
+
+  constexpr std::string_view kVisible = "0111101101011001";
+  std::string marked;
+  std::string expected;
+  for (int i = 0; i < 16; ++i) {
+    marked += "/OC /L" + std::to_string(i) + " BDC " + column(i) + "EMC ";
+    if (kVisible[i] == '1') {
+      expected += column(i);
+    }
+  }
+  EXPECT_EQ(hash_of(expected + "1 0 0 rg " + column(19), 0),
+            hash_of(marked, 2000));
+}
+
+TEST_F(FPDFViewEmbedderTest, OptionalContentStates) {
+  // Each group has a column of its own.
+  auto hash_of = [](std::string_view columns, const std::string& config) {
+    std::string content;
+    std::string groups;
+    for (char name : columns) {
+      const std::string letter(1, name);
+      content += "/OC /" + letter + " BDC " +
+                 std::to_string(2 * (name - 'A')) + " 0 1 20 re f EMC ";
+    }
+    for (int i = 0; i < 6; ++i) {
+      groups += std::to_string(5 + i) +
+                " 0 obj\n<< /Type /OCG /Name (a) >>\nendobj\n";
+    }
+    const std::string file =
+        "%PDF-1.7\n"
+        "1 0 obj\n<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs "
+        "[5 0 R 6 0 R 7 0 R 8 0 R 9 0 R] /D << " +
+        config +
+        " >> >> >>\nendobj\n"
+        "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"
+        "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 20 20] "
+        "/Contents 4 0 R /Resources << /Properties << /A 5 0 R /B 6 0 R "
+        "/C 7 0 R /D 8 0 R /E 9 0 R /F 10 0 R >> >> >>\nendobj\n"
+        "4 0 obj\n<< /Length " +
+        std::to_string(content.size()) + " >>\nstream\n" + content +
+        "\nendstream\nendobj\n" + groups +
+        "trailer\n<< /Root 1 0 R >>\n";
+    ScopedFPDFDocument doc(
+        FPDF_LoadMemDocument64(file.data(), file.size(), nullptr));
+    ScopedFPDFPage page(FPDF_LoadPage(doc.get(), 0));
+    return HashBitmap(RenderPage(page.get()).get());
+  };
+  // /OFF counts more than /ON, the last entry of /AS counts more than both,
+  // and the document does not list F.
+  const std::string on = "/View << /ViewState /ON >>";
+  const std::string off = "/View << /ViewState /OFF >>";
+  EXPECT_EQ(hash_of("ADEF", ""),
+            hash_of("ABCDEF",
+                    "/ON [6 0 R] /OFF [6 0 R 7 0 R 8 0 R 10 0 R] /AS ["
+                    "<< /Event /View /OCGs [8 0 R 9 0 R 7 0 R] " + on + " >> "
+                    "<< /Event /View /OCGs [7 0 R] " + off + " >> "
+                    "<< /Event /Print /OCGs [5 0 R] " + off + " >>]"));
+  EXPECT_EQ(hash_of("BF", ""),
+            hash_of("ABCDEF", "/BaseState /OFF /ON [6 0 R]"));
+}
+
+// A file with no cross-reference data, which the document rebuilds. The object 5
+// stands two times, and an object stream holds the objects 7 and 8.
+TEST_F(FPDFViewEmbedderTest, GetObjectPlaces) {
+  const std::string objects =
+      "%PDF-1.7\n"
+      "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
+      "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"
+      "3 1 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] >>\nendobj\n"
+      "5 0 obj\n(old)\nendobj\n"
+      "5 0 obj\n(new)\nendobj\n"
+      "6 0 obj\n<< /Type /ObjStm /N 2 /First 8 /Length 11 >>\nstream\n"
+      "8 0 7 2 1 2\nendstream\nendobj\n";
+  const std::string file = objects + "trailer\n<< /Root 1 0 R /Info 5 0 R >>\n";
+  ScopedFPDFDocument doc(
+      FPDF_LoadMemDocument64(file.data(), file.size(), nullptr));
+  ASSERT_TRUE(doc);
+
+  unsigned int root = 0;
+  unsigned int info = 0;
+  FPDF_BOOL rebuilt = false;
+  EXPECT_FALSE(FPDF_GetFileTable(nullptr, &root, &info, &rebuilt));
+  EXPECT_FALSE(FPDF_GetFileTable(doc.get(), nullptr, &info, &rebuilt));
+  ASSERT_TRUE(FPDF_GetFileTable(doc.get(), &root, &info, &rebuilt));
+  EXPECT_EQ(1u, root);
+  EXPECT_EQ(5u, info);
+  EXPECT_TRUE(rebuilt);
+
+  std::array<FPDF_OBJECT_PLACE, 8> places = {};
+  EXPECT_EQ(0u, FPDF_GetObjectPlaces(nullptr, 0, places.data(), 8));
+  EXPECT_EQ(0u, FPDF_GetObjectPlaces(doc.get(), 0, nullptr, 8));
+  EXPECT_EQ(0u, FPDF_GetObjectPlaces(doc.get(), 9, places.data(), 8));
+  // The places in two parts.
+  ASSERT_EQ(3u, FPDF_GetObjectPlaces(doc.get(), 0, places.data(), 3));
+  EXPECT_EQ(0u, places[3].number);
+  ASSERT_EQ(4u, FPDF_GetObjectPlaces(doc.get(), 4, &places[3], 5));
+
+  EXPECT_EQ(1u, places[0].number);
+  EXPECT_EQ(static_cast<unsigned int>(FPDF_PLACE_IN_FILE), places[0].type);
+  EXPECT_EQ(file.find("1 0 obj"), places[0].place);
+  EXPECT_EQ(3u, places[2].number);
+  EXPECT_EQ(1u, places[2].generation);
+  EXPECT_EQ(file.find("3 1 obj"), places[2].place);
+  // The last definition counts.
+  EXPECT_EQ(5u, places[3].number);
+  EXPECT_EQ(file.rfind("5 0 obj"), places[3].place);
+  EXPECT_EQ(7u, places[5].number);
+  EXPECT_EQ(static_cast<unsigned int>(FPDF_PLACE_IN_STREAM), places[5].type);
+  EXPECT_EQ(6u, places[5].stream);
+  EXPECT_EQ(1u, places[5].place);
+  EXPECT_EQ(8u, places[6].number);
+  EXPECT_EQ(6u, places[6].stream);
+  EXPECT_EQ(0u, places[6].place);
+}
+
+// The cross-reference data is right in form, and it does not list the root of
+// the page tree. The document reads the catalog before it rebuilds the file.
+TEST_F(FPDFViewEmbedderTest, GetFileTableTellsALateRebuild) {
+  for (const bool lists_pages : {true, false}) {
+    std::string file =
+        "%PDF-1.7\n"
+        "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
+        "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"
+        "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] >>\nendobj\n";
+    const size_t start = file.size();
+    file += "xref\n0 4\n0000000000 65535 f \n";
+    for (int number = 1; number <= 3; ++number) {
+      const size_t place = file.find(std::to_string(number) + " 0 obj");
+      std::string digits = std::to_string(place);
+      digits.insert(0, 10 - digits.size(), '0');
+      const bool in_use = number != 2 || lists_pages;
+      file += digits + " 00000 " + (in_use ? "n" : "f") + " \n";
+    }
+    file += "trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n" +
+            std::to_string(start) + "\n%%EOF\n";
+    ScopedFPDFDocument doc(
+        FPDF_LoadMemDocument64(file.data(), file.size(), nullptr));
+    ASSERT_TRUE(doc);
+
+    unsigned int root = 0;
+    unsigned int info = 0;
+    FPDF_BOOL rebuilt = false;
+    ASSERT_TRUE(FPDF_GetFileTable(doc.get(), &root, &info, &rebuilt));
+    EXPECT_EQ(1u, root);
+    EXPECT_EQ(0u, info);
+    EXPECT_EQ(!lists_pages, !!rebuilt);
+  }
 }
 
 TEST_F(FPDFViewEmbedderTest, FPDFGetPageSizeByIndex) {
