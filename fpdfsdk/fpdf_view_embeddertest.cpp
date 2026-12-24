@@ -5,6 +5,7 @@
 #include <math.h>
 
 #include <algorithm>
+#include <array>
 #include <limits>
 #include <memory>
 #include <string>
@@ -1464,6 +1465,94 @@ TEST_F(FPDFViewEmbedderTest, OptionalContentStates) {
                     "<< /Event /Print /OCGs [5 0 R] " + off + " >>]"));
   EXPECT_EQ(hash_of("BF", ""),
             hash_of("ABCDEF", "/BaseState /OFF /ON [6 0 R]"));
+}
+
+// A file with no cross-reference data, which the document rebuilds. The object 5
+// stands two times, and an object stream holds the objects 7 and 8.
+TEST_F(FPDFViewEmbedderTest, GetObjectPlaces) {
+  const std::string objects =
+      "%PDF-1.7\n"
+      "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
+      "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"
+      "3 1 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] >>\nendobj\n"
+      "5 0 obj\n(old)\nendobj\n"
+      "5 0 obj\n(new)\nendobj\n"
+      "6 0 obj\n<< /Type /ObjStm /N 2 /First 8 /Length 11 >>\nstream\n"
+      "8 0 7 2 1 2\nendstream\nendobj\n";
+  const std::string file = objects + "trailer\n<< /Root 1 0 R /Info 5 0 R >>\n";
+  ScopedFPDFDocument doc(
+      FPDF_LoadMemDocument64(file.data(), file.size(), nullptr));
+  ASSERT_TRUE(doc);
+
+  unsigned int root = 0;
+  unsigned int info = 0;
+  FPDF_BOOL rebuilt = false;
+  EXPECT_FALSE(FPDF_GetFileTable(nullptr, &root, &info, &rebuilt));
+  EXPECT_FALSE(FPDF_GetFileTable(doc.get(), nullptr, &info, &rebuilt));
+  ASSERT_TRUE(FPDF_GetFileTable(doc.get(), &root, &info, &rebuilt));
+  EXPECT_EQ(1u, root);
+  EXPECT_EQ(5u, info);
+  EXPECT_TRUE(rebuilt);
+
+  std::array<FPDF_OBJECT_PLACE, 8> places = {};
+  EXPECT_EQ(0u, FPDF_GetObjectPlaces(nullptr, 0, places.data(), 8));
+  EXPECT_EQ(0u, FPDF_GetObjectPlaces(doc.get(), 0, nullptr, 8));
+  EXPECT_EQ(0u, FPDF_GetObjectPlaces(doc.get(), 9, places.data(), 8));
+  // The places in two parts.
+  ASSERT_EQ(3u, FPDF_GetObjectPlaces(doc.get(), 0, places.data(), 3));
+  EXPECT_EQ(0u, places[3].number);
+  ASSERT_EQ(4u, FPDF_GetObjectPlaces(doc.get(), 4, &places[3], 5));
+
+  EXPECT_EQ(1u, places[0].number);
+  EXPECT_EQ(static_cast<unsigned int>(FPDF_PLACE_IN_FILE), places[0].type);
+  EXPECT_EQ(file.find("1 0 obj"), places[0].place);
+  EXPECT_EQ(3u, places[2].number);
+  EXPECT_EQ(1u, places[2].generation);
+  EXPECT_EQ(file.find("3 1 obj"), places[2].place);
+  // The last definition counts.
+  EXPECT_EQ(5u, places[3].number);
+  EXPECT_EQ(file.rfind("5 0 obj"), places[3].place);
+  EXPECT_EQ(7u, places[5].number);
+  EXPECT_EQ(static_cast<unsigned int>(FPDF_PLACE_IN_STREAM), places[5].type);
+  EXPECT_EQ(6u, places[5].stream);
+  EXPECT_EQ(1u, places[5].place);
+  EXPECT_EQ(8u, places[6].number);
+  EXPECT_EQ(6u, places[6].stream);
+  EXPECT_EQ(0u, places[6].place);
+}
+
+// The cross-reference data is right in form, and it does not list the root of
+// the page tree. The document reads the catalog before it rebuilds the file.
+TEST_F(FPDFViewEmbedderTest, GetFileTableTellsALateRebuild) {
+  for (const bool lists_pages : {true, false}) {
+    std::string file =
+        "%PDF-1.7\n"
+        "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
+        "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"
+        "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] >>\nendobj\n";
+    const size_t start = file.size();
+    file += "xref\n0 4\n0000000000 65535 f \n";
+    for (int number = 1; number <= 3; ++number) {
+      const size_t place = file.find(std::to_string(number) + " 0 obj");
+      std::string digits = std::to_string(place);
+      digits.insert(0, 10 - digits.size(), '0');
+      const bool in_use = number != 2 || lists_pages;
+      file += digits + " 00000 " + (in_use ? "n" : "f") + " \n";
+    }
+    file += "trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n" +
+            std::to_string(start) + "\n%%EOF\n";
+    ScopedFPDFDocument doc(
+        FPDF_LoadMemDocument64(file.data(), file.size(), nullptr));
+    ASSERT_TRUE(doc);
+
+    unsigned int root = 0;
+    unsigned int info = 0;
+    FPDF_BOOL rebuilt = false;
+    ASSERT_TRUE(FPDF_GetFileTable(doc.get(), &root, &info, &rebuilt));
+    EXPECT_EQ(1u, root);
+    EXPECT_EQ(0u, info);
+    EXPECT_EQ(!lists_pages, !!rebuilt);
+  }
 }
 
 TEST_F(FPDFViewEmbedderTest, FPDFGetPageSizeByIndex) {
