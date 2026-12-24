@@ -55,8 +55,9 @@ def upstream():
 UP = upstream()
 NUM = UP["BRANCH"].split("/")[1]
 ARGS = ["is_debug=false", "is_component_build=false", "pdf_is_standalone=true", "pdf_enable_v8=false",
-        "pdf_enable_xfa=false", "pdf_use_partition_alloc=false", "clang_use_chrome_plugins=false",
-        "treat_warnings_as_errors=false", "symbol_level=0", 'target_os="linux"', 'target_cpu="x64"']
+        "pdf_enable_xfa=false", "pdf_enable_brotli=false", "pdf_use_partition_alloc=false",
+        "clang_use_chrome_plugins=false", "treat_warnings_as_errors=false", "symbol_level=0",
+        'target_os="linux"', 'target_cpu="x64"']
 # linux-arm64: the same for arm64, with Chromium's Debian arm64 sysroot, which gclient gets for the target_cpu arm64
 # of .gclient.
 ARGS_ARM64 = [arg for arg in ARGS if not arg.startswith("target_cpu=")] + ['target_cpu="arm64"']

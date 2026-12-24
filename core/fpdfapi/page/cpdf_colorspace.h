@@ -123,22 +123,8 @@ class CPDF_ColorSpace : public Retainable, public Observable {
                                   int pixels,
                                   int image_width,
                                   int image_height,
-                                  bool bTransMask) const;
-  virtual void EnableStdConversion(bool bEnabled);
+                                  bool is_transparency_mask) const;
   virtual bool IsNormal() const;
-
-  // Turns on the standard conversion of each colour space on this thread
-  // while it lives, when `enable` is true.
-  class ScopedStdConversion {
-   public:
-    explicit ScopedStdConversion(bool enable) : enable_(enable) {
-      std_conversion_ += enable_;
-    }
-    ~ScopedStdConversion() { std_conversion_ -= enable_; }
-
-   private:
-    const bool enable_;
-  };
 
   // Returns `this` as a CPDF_PatternCS* if `this` is a pattern.
   virtual const CPDF_PatternCS* AsPatternCS() const;
@@ -159,7 +145,6 @@ class CPDF_ColorSpace : public Retainable, public Observable {
   // components count.
   void SetComponentsForStockCS(uint32_t nComponents);
 
-  bool IsStdConversionEnabled() const { return std_conversion_ != 0; }
   bool HasSameArray(const CPDF_Object* pObj) const { return array_ == pObj; }
 
  private:
@@ -170,8 +155,6 @@ class CPDF_ColorSpace : public Retainable, public Observable {
       ByteStringView bsFamilyName);
 
   const Family family_;
-  // A state of this thread, for all colour spaces, while it loads an image.
-  static inline thread_local uint32_t std_conversion_ = 0;
   uint32_t components_ = 0;
   RetainPtr<const CPDF_Array> array_;
 };

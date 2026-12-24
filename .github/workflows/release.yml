@@ -35,7 +35,9 @@ jobs:
         with:
           ref: refs/tags/${{ env.TAG }}
           path: pdfium
-          fetch-depth: 10
+          # All commits, so that the upstream commit of fork/UPSTREAM is there. The files come when a step needs them.
+          fetch-depth: 0
+          filter: blob:none
       # BUILD_INFO names the branch that HEAD is on.
       - run: source pdfium/fork/UPSTREAM && git -C pdfium switch -q -C fork/chromium-${BRANCH#chromium/}
       - run: pdfium/fork/build.sh all
@@ -56,7 +58,9 @@ jobs:
         with:
           ref: refs/tags/${{ env.TAG }}
           path: pdfium
-          fetch-depth: 10
+          # All commits, so that the upstream commit of fork/UPSTREAM is there. The files come when a step needs them.
+          fetch-depth: 0
+          filter: blob:none
       - run: source pdfium/fork/UPSTREAM && git -C pdfium switch -q -C fork/chromium-${BRANCH#chromium/}
       - run: pdfium/fork/build-linux.py all
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

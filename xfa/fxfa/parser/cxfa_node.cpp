@@ -36,7 +36,7 @@
 #include "core/fxge/dib/cfx_dibitmap.h"
 #include "core/fxge/fx_font.h"
 #include "fxjs/fxv8.h"
-#include "fxjs/gc/container_trace.h"
+#include "fxjs/gc/containers.h"
 #include "fxjs/xfa/cfxjse_engine.h"
 #include "fxjs/xfa/cfxjse_isolatetracker.h"
 #include "fxjs/xfa/cjx_node.h"
@@ -2565,13 +2565,16 @@ XFA_EventError CXFA_Node::ProcessEvent(CXFA_FFDocView* pDocView,
     return XFA_EventError::kNotExist;
   }
 
-  std::vector<CXFA_Event*> eventArray =
-      GetEventByActivity(iActivity, pEventParam->is_form_ready_);
+  std::vector<cppgc::Persistent<CXFA_Event>> event_array =
+      GetEventsByActivity(iActivity, pEventParam->is_form_ready_);
   bool first = true;
   XFA_EventError iRet = XFA_EventError::kNotExist;
-  for (CXFA_Event* event : eventArray) {
+  for (const auto& event : event_array) {
+    if (event->GetParent() != this) {
+      continue;
+    }
     XFA_EventError result =
-        ProcessEventInternal(pDocView, iActivity, event, pEventParam);
+        ProcessEventInternal(pDocView, iActivity, event.Get(), pEventParam);
     if (first || result == XFA_EventError::kSuccess) {
       iRet = result;
     }
@@ -2934,11 +2937,19 @@ CXFA_Node::BoolScriptResult CXFA_Node::ExecuteBoolScript(
       context, pEventParam->targeted_ ? this : nullptr, pEventParam);
   context->SetRunAtType(script->GetRunAt());
 
-  std::vector<cppgc::Persistent<CXFA_Node>> refNodes;
-  if (pEventParam->type_ == XFA_EVENT_InitCalculate ||
-      pEventParam->type_ == XFA_EVENT_Calculate) {
-    context->SetNodesOfRunScript(&refNodes);
+  // Avoid wasted work in non-calculate events by not attaching a ref node
+  // array. Always attaching ref nodes would be functionally equivalent, but
+  // every node whose value is read during a non-calculate script would be
+  // pinned until ExecuteBoolScript() exits.
+  const bool needs_ref_nodes = pEventParam->type_ == XFA_EVENT_InitCalculate ||
+                               pEventParam->type_ == XFA_EVENT_Calculate;
+  cppgc::Persistent<GCedVector<CXFA_Node>> ref_nodes;
+  if (needs_ref_nodes) {
+    ref_nodes = cppgc::MakeGarbageCollected<GCedVector<CXFA_Node>>(
+        doc->GetHeap()->GetAllocationHandle());
   }
+  CFXJSE_Engine::ScriptNodeArrayScope node_array_scope(context,
+                                                       std::move(ref_nodes));
 
   CFXJSE_Context::ExecutionResult exec_result;
   {
@@ -2975,20 +2986,21 @@ CXFA_Node::BoolScriptResult CXFA_Node::ExecuteBoolScript(
           pDocView->AddValidateNode(this);
         }
       }
-      for (CXFA_Node* pRefNode : refNodes) {
-        if (pRefNode == this) {
-          continue;
-        }
+      if (context->GetScriptNodeArray()) {
+        for (CXFA_Node* pRefNode : context->GetScriptNodeArray()->storage) {
+          if (pRefNode == this) {
+            continue;
+          }
 
-        CJX_Object::CalcData* pGlobalData =
-            pRefNode->JSObject()->GetOrCreateCalcData(doc->GetHeap());
-        if (!pdfium::Contains(pGlobalData->globals_, this)) {
-          pGlobalData->globals_.push_back(this);
+          CJX_Object::CalcData* pGlobalData =
+              pRefNode->JSObject()->GetOrCreateCalcData(doc->GetHeap());
+          if (!pdfium::Contains(pGlobalData->globals_, this)) {
+            pGlobalData->globals_.push_back(this);
+          }
         }
       }
     }
   }
-  context->SetNodesOfRunScript(nullptr);
 
   return {iRet, !value.IsEmpty() && fxv8::IsBoolean(value) &&
                     fxv8::ReentrantToBooleanHelper(isolate, value)};
@@ -3212,10 +3224,10 @@ CFX_RectF CXFA_Node::GetUIMargin() {
                    bottom.value_or(0.0));
 }
 
-std::vector<CXFA_Event*> CXFA_Node::GetEventByActivity(
+std::vector<cppgc::Persistent<CXFA_Event>> CXFA_Node::GetEventsByActivity(
     XFA_AttributeValue iActivity,
     bool bIsFormReady) {
-  std::vector<CXFA_Event*> events;
+  std::vector<cppgc::Persistent<CXFA_Event>> events;
   for (CXFA_Node* node : GetNodeListForType(XFA_Element::Event)) {
     auto* event = static_cast<CXFA_Event*>(node);
     if (event->GetActivity() != iActivity) {

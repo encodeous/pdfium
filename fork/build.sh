@@ -78,7 +78,7 @@ args_for() {
   local p=$1
   local -a a=(
     'is_debug=false' 'is_component_build=false' 'pdf_is_standalone=true' 'pdf_enable_v8=false'
-    'pdf_enable_xfa=false' 'pdf_use_partition_alloc=false' 'clang_use_chrome_plugins=false'
+    'pdf_enable_xfa=false' 'pdf_enable_brotli=false' 'pdf_use_partition_alloc=false' 'clang_use_chrome_plugins=false'
     'treat_warnings_as_errors=false' 'symbol_level=0'
     # Xcode's linker: the pinned Clang's lld can't read the macOS/iOS 27 SDKs' .tbd files (their arm64e.x1
     # targets). Drop it once the branch's Clang knows them.

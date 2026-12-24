@@ -43,7 +43,7 @@ std::unique_ptr<CPDF_ImageLoader> Draw(CPDF_Page* page,
   auto loader = std::make_unique<CPDF_ImageLoader>();
   bool should_continue = loader->Start(
       image, page->GetPageImageCache(), nullptr,
-      page->GetMutablePageResources().Get(), true, family, load_mask, size);
+      page->GetMutablePageResources().Get(), family, load_mask, size);
   while (should_continue) {
     should_continue = loader->Continue(nullptr);
   }

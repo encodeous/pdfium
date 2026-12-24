@@ -9,15 +9,16 @@ changes are not sent upstream.
 
 | Branch | What |
 | --- | --- |
-| `fork/chromium-<n>` | Upstream `chromium/<n>`, then the changes to PDFium and the release tooling (this `fork/` directory and `.github/workflows/release.yml`). A release can add commits on top. A roll to a new upstream squashes them into two commits: the changes to PDFium, then the tooling. Each release builds from it. |
+| `fork/chromium-<n>` | Upstream `chromium/<n>` with no change, then one commit for each change to PDFium, then one commit with the release tooling (this `fork/` directory and `.github/workflows/release.yml`). There is no merge. So `git log <upstream>..fork/chromium-<n>` is the list of our changes. A release can add commits on top. The next roll moves each of them into the commit of the change that it corrects. Each release builds from it. |
 | `main` | The latest release: its tree, with this README as the top-level `README.md` (upstream's README is on the other branches). |
 
-Current: **`fork/chromium-8127`**, on upstream `chromium/8127` (Chrome 158, the branch Chrome 158.0.8127.37
-stable ships) at [`65a1784fbce7`](https://pdfium.googlesource.com/pdfium/+/65a1784fbce7c80d4e3e226f69d56e28de06425b)
-(2026-11-13), with M158's merged fixes to the JavaScript runtime's blocking calls.
+Current: **`fork/chromium-8154`**, on upstream `chromium/8154` (Chrome 159, the branch Chrome 159.0.8154.113
+stable ships) at [`0e1e2a6f7b72`](https://pdfium.googlesource.com/pdfium/+/0e1e2a6f7b72d979f6771d922c61c3c52323632a)
+(2026-12-03), with M159's merged limits on the points and contours of a glyph outline.
 `fork/UPSTREAM` pins the branch and commit.
 
-The changes, in the commits on top of upstream (their messages give the details):
+The changes, in the order of the commits on top of upstream. Each change is one commit, and its message gives the
+details. Change 14 has one commit for each upstream fix.
 
 1. **Build libpdfium as a shared library that exports the public API.** `pdfium` is a component, so a release build
    makes it a static library with hidden symbols. pdfium-binaries carries the same change.
@@ -101,9 +102,8 @@ The changes, in the commits on top of upstream (their messages give the details)
 12. **Let several threads share one document.** The reference counts of objects and strings are atomic, and so are
    the lock counts of dictionaries and arrays, which each const iteration changes. The globals that hold the state of
    one call are thread-local: the last error, the depth of the syntax parser and of Type 3 char loads, the flags of a
-   callback to the embedder, and the standard CMYK conversion of an image load. Each thread has its own current
-   work meter, and a call can be cancelled from any thread: its next count fails, also for what the document loads
-   for it.
+   callback to the embedder. Each thread has its own current work meter, and a call can be cancelled from any thread:
+   its next count fails, also for what the document loads for it.
    A face of FreeType has a lock, which each call that uses its state holds, and a caller holds across a sequence
    such as a charmap choice and its lookups. A read of the flags of a face holds it too, because the design of a
    multiple master face writes them. The library has a lock for the make and the free of a face. The font
@@ -116,7 +116,8 @@ The changes, in the commits on top of upstream (their messages give the details)
    manager finds a glyph cache under a lock, and takes a reference only from a count above 0.
    Threads read the objects of a document at once, and one thread at a time parses or adds one: the object map has a
    lock, and a recursive parse lock holds a parse from its miss to its publication. An object or an object stream
-   that a cancel cut is not kept. The string pool of a document locks its insert.
+   that a cancel cut is not kept. The string pool of a document locks its insert. A dictionary that
+   `FPDF_ImportPages()` copies keeps the string pool of its source document, so the two documents then share one pool.
    One mutex covers the resource caches of a document for a find, an insert or an erase. A build runs outside it,
    and the first insert wins. A purged font dies after the unlock.
    The shared lazy state of patterns, PostScript functions, Type 3 glyph caches, transfer functions and JBIG2
@@ -169,11 +170,17 @@ The changes, in the commits on top of upstream (their messages give the details)
    as six components of one pixel under `/DeviceGray`. The decode now points only at the channels that it writes, and
    the image draws. With the embedder tests `FPDFViewEmbedderTest.JpxImageWithTooFewChannels`
    (`jpx_fewer_channels.in`) and `JpxImageWithMoreComponentsThanPixelBytes` (`jpx_many_components.in`).
-14. **Upstream fixes from PDFium's `main`**, which `chromium/8127` does not have: `60085d8ad65d` (2026-12-04) checks
-   the range of the text matrix that `CFX_Face::RenderGlyph()` gives FreeType. A huge matrix gave a signed
-   overflow in FreeType. `7621defffc17` (2026-12-11) refuses a JPEG 2000 image wider or taller than 64M - 1
-   samples, because the inverse DWT of OpenJPEG computes its indices in 32 bits. The fork adds the unit test
-   `fxcodec.CreateRefusesImageOf64MColumns`.
+14. **Upstream fixes from PDFium's `main`**, which `chromium/8154` does not have. Each one is a commit that names its
+   upstream commit, so the next roll drops it when the new branch has it:
+   - `60085d8ad65d` checks the range of the text matrix that `CFX_Face::RenderGlyph()` gives FreeType. A huge matrix gave
+     a signed overflow in FreeType.
+   - `7621defffc17` refuses a JPEG 2000 image wider or taller than 64M - 1 samples, because the inverse DWT of OpenJPEG
+     computes its indices in 32 bits. The fork adds the unit test `fxcodec.CreateRefusesImageOf64MColumns`.
+   - `3d0fa6231b46` remembers that the start of a JPEG decode failed. Without it, a progressive JPEG with an error in a
+     late scan decodes all its scans again for each row.
+   - `59e360391152` and `fb13be4abf30` decode a JPEG 2000 image with `/ImageMask true` as a mask of 1 bit, and refuse one
+     that is not. Such an image read past an empty list and ended the process.
+   - `2be387ab2df4` makes a colour that is not a number black. It gave an index outside a table.
 15. **Read each expression of the optional content one time.** A `/VE` array can name one array many times, also itself.
    Upstream read it again at each name, up to 32 levels deep, so a file of 1 kB could take years and no cancel ended it.
    Now `CPDF_OCContext` keeps the value of each expression array and of each membership dictionary, as it keeps the
@@ -194,6 +201,11 @@ The changes, in the commits on top of upstream (their messages give the details)
    place in the file of each object, or its object stream and index, the catalog, and whether the document rebuilt the
    file. So an embedder with a parser of its own can tell that both read the same objects of a damaged file. With the
    embedder tests `FPDFViewEmbedderTest.GetObjectPlaces` and `GetFileTableTellsALateRebuild`.
+18. **Read the default `/Decode` of an image from the `/Range` of its Lab ICC profile.** Upstream takes 0 to 1 for each
+   ICC profile, but its transform of a Lab profile takes L\*, a\* and b\*. So an image of 16 or 4 bits with no `/Decode`,
+   or with a palette in such a profile, was black. An image of 8 bits keeps its path and its colours. A Lab profile
+   with no `/Range` breaks the rule of PDF, and its images of 16 or 4 bits stay black. With the unit test
+   `CPDFDIBTest.LabProfileDefaultDecodeIsItsRange` (`lab_profile.icc`).
 
 ## Building
 
@@ -201,7 +213,7 @@ On a Mac with Xcode and about 5 GB of free disk:
 
 ```bash
 mkdir pdfium-build && cd pdfium-build
-git clone -b fork/chromium-8127 https://github.com/encodeous/pdfium.git pdfium   # the directory must be "pdfium"
+git clone -b fork/chromium-8154 https://github.com/encodeous/pdfium.git pdfium   # the directory must be "pdfium"
 PDFIUM_BUILD_HERE=1 pdfium/fork/build.sh all
 ```
 
@@ -215,11 +227,14 @@ for mac-arm64. On a Mac mini M4 the first sync takes about 2 minutes and a clean
 file rebuilds in seconds. The script refuses to run unless `PDFIUM_BUILD_HERE=1`.
 
 gn args (all platforms): `is_debug=false is_component_build=false pdf_is_standalone=true pdf_enable_v8=false
-pdf_enable_xfa=false pdf_use_partition_alloc=false clang_use_chrome_plugins=false treat_warnings_as_errors=false
-symbol_level=0 use_lld=false`, so AGG rendering and no V8, XFA or Skia, as pdfium-binaries builds it. Plus
+pdf_enable_xfa=false pdf_enable_brotli=false pdf_use_partition_alloc=false clang_use_chrome_plugins=false
+treat_warnings_as_errors=false symbol_level=0 use_lld=false`, so AGG rendering and no V8, XFA or Skia, as
+pdfium-binaries builds it. Plus
 `mac_deployment_target="13.0"`, or for iOS `ios_deployment_target="17.0"`,
 `target_environment="device"|"simulator"`, `ios_enable_code_signing=false` and `use_blink=true` (libjpeg_turbo's
-BUILD.gn asserts it on iOS; nothing from Blink is built). `use_lld=false` uses Xcode's linker: the branch's lld
+BUILD.gn asserts it on iOS; nothing from Blink is built). `pdf_enable_brotli=false` leaves out the experimental
+Brotli filter, which upstream builds since chromium/8154. A program must also turn it on, and the work meter does not
+count what it makes. `use_lld=false` uses Xcode's linker: the branch's lld
 can't read the macOS/iOS 27 SDK stubs.
 
 The frameworks are signed ad hoc; an app signs its embedded copy with its own identity.
@@ -273,8 +288,8 @@ runtime of the system or of Swift). Its `FPDF*` functions are the API of the sha
 ## Releases
 
 Releases are named **`chromium-<n>-<build>`**: the upstream branch number and the build number on it, from 1
-(`chromium-8127-1`, `chromium-8127-2` after a change to the fork or an upstream fix on the same branch,
-`chromium-8150-1` after a roll). The tag points at the commit on `fork/chromium-<n>` the release was built from.
+(`chromium-8154-1`, `chromium-8154-2` after a change to the fork or an upstream fix on the same branch,
+`chromium-8195-1` after a roll). The tag points at the commit on `fork/chromium-<n>` the release was built from.
 Assets: `PDFium.xcframework.zip`, `PDFium-static.xcframework.zip`, their `.sha256`, `LICENSES.txt` and `BUILD_INFO`
 (commit, upstream, the fork's changes, toolchain, gn args), and `pdfium-linux-x64.tgz`, `pdfium-linux-x64-static.tgz`,
 `pdfium-linux-arm64.tgz`, `pdfium-linux-arm64-static.tgz` and `pdfium-wasm32.tgz` with their `.sha256`, built from
@@ -290,9 +305,9 @@ A release is built and published in CI: push its tag, an annotated tag on the co
 to release, and `.github/workflows/release.yml` does the rest. Push the branch first, so the tag extends it:
 
 ```bash
-git push origin fork/chromium-8127
-git tag -a chromium-8127-3 fork/chromium-8127 -m "PDFium chromium-8127-3 (chromium/8127 at 65a1784fbce7, build 3)"
-git push origin chromium-8127-3
+git push origin fork/chromium-8154
+git tag -a chromium-8154-1 fork/chromium-8154 -m "PDFium chromium-8154-1 (chromium/8154 at 0e1e2a6f7b72, build 1)"
+git push origin chromium-8154-1
 gh run watch -R encodeous/pdfium $(gh run list -R encodeous/pdfium -w release -L 1 --json databaseId -q '.[0].databaseId')
 ```
 
@@ -318,18 +333,35 @@ whose notes list a PDFium CVE. Never ship a branch Chrome has left.
   The public signal is the Chrome Releases blog (https://chromereleases.googleblog.com/, "Stable Channel Update for
   Desktop", CVEs listed "in PDFium"), with entries in NVD and OSV.
 
-Steps, for branch `<n>` (here 8150):
+A roll rebases each commit and never squashes, so the history shows what changed in each change. These are the rules:
+
+- One change is one commit, in the order of the list above. The tooling is the last commit. A later fix goes into the
+  commit of the change that it corrects.
+- An adaptation to new upstream code goes into the commit of the change that needs it. One line of its message says so,
+  for example "For chromium/8154: ...". No commit only solves conflicts.
+- When upstream has a change of ours, drop its commit, and remove it from the list above.
+- `git range-diff` compares the old commits with the new ones. Read it before the push: each difference has a cause.
+
+Steps, for branch `<n>` (here 8195, from 8154):
 
 ```bash
 git remote add upstream https://pdfium.googlesource.com/pdfium   # once
-git fetch upstream chromium/8150
-git switch -c fork/chromium-8150 fork/chromium-8127
-git rebase --onto upstream/chromium/8150 $(sed -n 's/^COMMIT=//p' fork/UPSTREAM)
-# Resolve the conflicts; drop a change that upstream made unnecessary. Keep two commits: PDFium, then the tooling.
-# Update fork/UPSTREAM (BRANCH, COMMIT = upstream/chromium/8150's head, MILESTONE) and the "Current" lines above,
-# and amend the fork/ commit with them.
-git push origin fork/chromium-8150
+git fetch upstream chromium/8195
+old=$(sed -n 's/^COMMIT=//p' fork/UPSTREAM)
+git switch -c fork/chromium-8195 fork/chromium-8154
+# Move each fix that a release added on top into the commit of its change.
+git rebase -i $old
+git tag before-roll
+git rebase --onto upstream/chromium/8195 $old
+# Resolve each conflict in the commit that has it.
+# Update fork/UPSTREAM (BRANCH, COMMIT = upstream/chromium/8195's head, MILESTONE) and the "Current" lines above,
+# and amend the tooling commit with them.
+git range-diff $old..before-roll upstream/chromium/8195..fork/chromium-8195
+git push origin fork/chromium-8195
 ```
+
+A conflict shows only the lines that both sides changed. So read the upstream commits too. A new cache, a new global or
+a new loop over the input needs the locks and the meter of changes 10 and 12.
 
 Then on a Mac: check out the new branch, `fork/build.sh all` (a roll needs a fresh sync, about 2 minutes, and a
 clean build, about 4), `fork/build.sh unittests`, the Mac tests of "Releases", and the tests of the programs that
@@ -365,7 +397,7 @@ with every release (`LICENSES.txt`, and `licenses/` in the zip and in each frame
 | LLVM libc++, libc++abi, libc | Apache 2.0 with LLVM Exceptions | `third_party/libc++/src/LICENSE.TXT`, `libc++abi/…`, `llvm-libc/…` |
 | zlib | zlib licence | `third_party/zlib/LICENSE` |
 
-That is what `gn desc out/<platform> //:pdfium deps --all` lists for this configuration (no XFA, V8, Skia or Rust,
-so no libpng, libtiff or simdutf; Highway and libyuv since chromium/8127); check it on every roll and keep `LICENSES` in `build.sh` in step.
+That is what `gn desc out/<platform> //:pdfium deps --all` lists for this configuration (no XFA, V8, Skia, Rust or
+Brotli, so no libpng, libtiff or simdutf; Highway and libyuv since chromium/8127); check it on every roll and keep `LICENSES` in `build.sh` in step.
 
 The scripts in `fork/` are under PDFium's BSD 3-Clause licence too.

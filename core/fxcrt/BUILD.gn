@@ -211,6 +211,8 @@ source_set("test_support") {
   sources = [
     "fx_coordinates_test_support.cpp",
     "fx_coordinates_test_support.h",
+    "scoped_locale.cpp",
+    "scoped_locale.h",
     "string_test_support.cpp",
   ]
   configs += [ "../../:pdfium_strict_config" ]
@@ -242,6 +244,7 @@ pdfium_unittest_source_set("unittests") {
     "cfx_bidi_resolver_unittest.cpp",
     "cfx_bitstream_unittest.cpp",
     "cfx_datetime_unittest.cpp",
+    "cfx_fileaccess_stream_unittest.cpp",
     "cfx_read_only_container_stream_unittest.cpp",
     "cfx_seekablestreamproxy_unittest.cpp",
     "cfx_timer_unittest.cpp",
@@ -251,6 +254,7 @@ pdfium_unittest_source_set("unittests") {
     "fixed_size_data_vector_unittest.cpp",
     "fx_bidi_unittest.cpp",
     "fx_ceil_div_unittest.cpp",
+    "fx_codepage_unittest.cpp",
     "fx_coordinates_unittest.cpp",
     "fx_extension_unittest.cpp",
     "fx_memcpy_wrappers_unittest.cpp",
@@ -262,6 +266,7 @@ pdfium_unittest_source_set("unittests") {
     "fx_string_unittest.cpp",
     "fx_string_wrappers_unittest.cpp",
     "fx_system_unittest.cpp",
+    "fx_unicode_unittest.cpp",
     "mask_unittest.cpp",
     "maybe_owned_data_vector_unittest.cpp",
     "maybe_owned_unittest.cpp",

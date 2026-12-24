@@ -32,14 +32,13 @@ bool CPDF_ImageLoader::Start(const CPDF_ImageObject* pImage,
                              CPDF_PageImageCache* pPageImageCache,
                              const CPDF_Dictionary* pFormResource,
                              const CPDF_Dictionary* pPageResource,
-                             bool bStdCS,
                              CPDF_ColorSpace::Family eFamily,
                              bool bLoadMask,
                              const CFX_Size& max_size_required) {
   image_ = pImage->GetImage();
   if (pPageImageCache) {
     CPDF_PageImageCache::Decode decode;
-    context_ = {pFormResource, pPageResource, bStdCS, eFamily, bLoadMask};
+    context_ = {pFormResource, pPageResource, eFamily, bLoadMask};
     switch (pPageImageCache->FindBitmap(image_, max_size_required, context_,
                                         &decode)) {
       case CPDF_PageImageCache::Find::kFound:
@@ -60,8 +59,8 @@ bool CPDF_ImageLoader::Start(const CPDF_ImageObject* pImage,
   }
   dib_ = image_->CreateNewDIB();
   CPDF_DIB::LoadState ret =
-      dib_->StartLoadDIBBase(true, pFormResource, pPageResource, bStdCS,
-                             eFamily, bLoadMask, max_size_required);
+      dib_->StartLoadDIBBase(true, pFormResource, pPageResource, eFamily,
+                             bLoadMask, max_size_required);
   if (ret == CPDF_DIB::LoadState::kContinue) {
     return true;
   }

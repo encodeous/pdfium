@@ -15,6 +15,7 @@
 #include "core/fxcrt/widetext_buffer.h"
 #include "fxjs/cjs_runtime.h"
 #include "fxjs/fxv8.h"
+#include "fxjs/gc/containers.h"
 #include "fxjs/xfa/cfxjse_class.h"
 #include "fxjs/xfa/cfxjse_context.h"
 #include "fxjs/xfa/cfxjse_formcalc_context.h"
@@ -190,6 +191,13 @@ CFXJSE_Engine::EventParamScope::~EventParamScope() {
   engine_->target_ = prev_target_;
   engine_->event_param_ = prev_event_param_;
 }
+
+CFXJSE_Engine::ScriptNodeArrayScope::ScriptNodeArrayScope(
+    CFXJSE_Engine* engine,
+    cppgc::Persistent<GCedVector<CXFA_Node>>&& array)
+    : restorer_(&engine->script_node_array_, std::move(array)) {}
+
+CFXJSE_Engine::ScriptNodeArrayScope::~ScriptNodeArrayScope() = default;
 
 // The runtime belongs to the form fill environment, which may depart before
 // this object does, so look it up rather than holding it.
@@ -951,16 +959,11 @@ v8::Local<v8::Object> CFXJSE_Engine::GetOrCreateJSBindingFromMap(
   return NewNormalXFAObject(pObject);
 }
 
-void CFXJSE_Engine::SetNodesOfRunScript(
-    std::vector<cppgc::Persistent<CXFA_Node>>* pArray) {
-  script_node_array_ = pArray;
-}
-
 void CFXJSE_Engine::AddNodesOfRunScript(CXFA_Node* pNode) {
   if (script_node_array_ &&
-      !pdfium::Contains(*script_node_array_, pNode,
-                        &cppgc::Persistent<CXFA_Node>::Get)) {
-    script_node_array_->emplace_back(pNode);
+      !pdfium::Contains(script_node_array_->storage, pNode,
+                        &cppgc::Member<CXFA_Node>::Get)) {
+    script_node_array_->storage.emplace_back(pNode);
   }
 }
 

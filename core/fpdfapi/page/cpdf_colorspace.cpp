@@ -135,7 +135,7 @@ class CPDF_CalGray final : public CPDF_ColorSpace {
                           int pixels,
                           int image_width,
                           int image_height,
-                          bool bTransMask) const override;
+                          bool is_transparency_mask) const override;
 
  private:
   static constexpr float kDefaultGamma = 1.0f;
@@ -160,7 +160,7 @@ class CPDF_CalRGB final : public CPDF_ColorSpace {
                           int pixels,
                           int image_width,
                           int image_height,
-                          bool bTransMask) const override;
+                          bool is_transparency_mask) const override;
   uint32_t v_Load(CPDF_Document* doc,
                   const CPDF_Array* pArray,
                   std::set<const CPDF_Object*>* pVisited) override;
@@ -194,7 +194,7 @@ class CPDF_LabCS final : public CPDF_ColorSpace {
                           int pixels,
                           int image_width,
                           int image_height,
-                          bool bTransMask) const override;
+                          bool is_transparency_mask) const override;
   uint32_t v_Load(CPDF_Document* doc,
                   const CPDF_Array* pArray,
                   std::set<const CPDF_Object*>* pVisited) override;
@@ -217,13 +217,17 @@ class CPDF_ICCBasedCS final : public CPDF_BasedCS {
   // CPDF_ColorSpace:
   std::optional<FX_RGB_STRUCT<float>> GetRGB(
       pdfium::span<const float> pBuf) const override;
+  void GetDefaultValue(int iComponent,
+                       float* value,
+                       float* min,
+                       float* max) const override;
   RetainPtr<CPDF_IccProfile> GetIccProfile() const override;
   void TranslateImageLine(pdfium::span<uint8_t> dest_span,
                           pdfium::span<const uint8_t> src_span,
                           int pixels,
                           int image_width,
                           int image_height,
-                          bool bTransMask) const override;
+                          bool is_transparency_mask) const override;
   bool IsNormal() const override;
   uint32_t v_Load(CPDF_Document* doc,
                   const CPDF_Array* pArray,
@@ -363,8 +367,11 @@ class Matrix_3by3 {
 };
 
 float RGB_Conversion(float colorComponent) {
+  if (isnan(colorComponent)) {
+    return 0.0f;
+  }
   colorComponent = std::clamp(colorComponent, 0.0f, 1.0f);
-  int scale = std::max(static_cast<int>(colorComponent * 1023), 0);
+  int scale = static_cast<int>(colorComponent * 1023);
   if (scale < 192) {
     return kSRGBSamples1[scale] / 255.0f;
   }
@@ -638,10 +645,9 @@ void CPDF_ColorSpace::TranslateImageLine(pdfium::span<uint8_t> dest_span,
                                          int pixels,
                                          int image_width,
                                          int image_height,
-                                         bool bTransMask) const {
-  // Only applies to CMYK colorspaces. None of the colorspaces that use this
-  // generic base implementation are CMYK.
-  CHECK(!bTransMask);
+                                         bool is_transparency_mask) const {
+  // Transparency masks are only used with CMYK colorspaces, not base CS.
+  CHECK(!is_transparency_mask);
 
   uint8_t* dest_buf = dest_span.data();
   const uint8_t* src_buf = src_span.data();
@@ -658,14 +664,6 @@ void CPDF_ColorSpace::TranslateImageLine(pdfium::span<uint8_t> dest_span,
       *dest_buf++ = static_cast<int32_t>(rgb.red * 255);
     }
   });
-}
-
-void CPDF_ColorSpace::EnableStdConversion(bool bEnabled) {
-  if (bEnabled) {
-    std_conversion_++;
-  } else if (std_conversion_) {
-    std_conversion_--;
-  }
 }
 
 bool CPDF_ColorSpace::IsNormal() const {
@@ -727,8 +725,9 @@ void CPDF_CalGray::TranslateImageLine(pdfium::span<uint8_t> dest_span,
                                       int pixels,
                                       int image_width,
                                       int image_height,
-                                      bool bTransMask) const {
-  CHECK(!bTransMask);  // Only applies to CMYK colorspaces.
+                                      bool is_transparency_mask) const {
+  // Transparency masks are only used with CMYK colorspaces, not CalGray.
+  CHECK(!is_transparency_mask);
 
   auto gray_span = src_span.first(static_cast<size_t>(pixels));
   auto rgb_span = fxcrt::reinterpret_span<FX_RGB_STRUCT<uint8_t>>(dest_span);
@@ -810,8 +809,9 @@ void CPDF_CalRGB::TranslateImageLine(pdfium::span<uint8_t> dest_span,
                                      int pixels,
                                      int image_width,
                                      int image_height,
-                                     bool bTransMask) const {
-  CHECK(!bTransMask);  // Only applies to CMYK colorspaces.
+                                     bool is_transparency_mask) const {
+  // Transparency masks are only used with CMYK colorspaces, not CalRGB.
+  CHECK(!is_transparency_mask);
   fxcodec::ReverseRGB(dest_span, src_span, pixels);
 }
 
@@ -901,23 +901,22 @@ void CPDF_LabCS::TranslateImageLine(pdfium::span<uint8_t> dest_span,
                                     int pixels,
                                     int image_width,
                                     int image_height,
-                                    bool bTransMask) const {
-  CHECK(!bTransMask);  // Only applies to CMYK colorspaces.
+                                    bool is_transparency_mask) const {
+  // Transparency masks are only used with CMYK colorspaces, not Lab.
+  CHECK(!is_transparency_mask);
 
   auto bgr_span = fxcrt::reinterpret_span<FX_BGR_STRUCT<uint8_t>>(dest_span);
   auto lab_span =
       fxcrt::reinterpret_span<const FX_LAB_STRUCT<uint8_t>>(src_span).first(
           static_cast<size_t>(pixels));
   for (auto [lab_ref, bgr_ref] : fxcrt::Zip(lab_span, bgr_span)) {
-    const float lab[3] = {
-        static_cast<float>(lab_ref.lightness_star * 100) / 255.0f,
-        static_cast<float>(lab_ref.a_star - 128),
-        static_cast<float>(lab_ref.b_star - 128),
-    };
+    const FX_LAB_STRUCT<float> decoded = DecodeLab(lab_ref);
+    auto float_span =
+        fxcrt::reinterpret_span<const float>(pdfium::span_from_ref(decoded));
     // Better code than the equivalent GetRGBOrZerosOnError() since that
     // is implemented in a base class and can't devirtualize the GetRGB()
     // call despite this class being marked final.
-    auto rgb = GetRGB(lab).value_or(FX_RGB_STRUCT<float>{});
+    auto rgb = GetRGB(float_span).value_or(FX_RGB_STRUCT<float>{});
     bgr_ref.blue = static_cast<int32_t>(rgb.blue * 255);
     bgr_ref.green = static_cast<int32_t>(rgb.green * 255);
     bgr_ref.red = static_cast<int32_t>(rgb.red * 255);
@@ -984,6 +983,23 @@ std::optional<FX_RGB_STRUCT<float>> CPDF_ICCBasedCS::GetRGB(
   return FX_RGB_STRUCT<float>{};
 }
 
+void CPDF_ICCBasedCS::GetDefaultValue(int iComponent,
+                                      float* value,
+                                      float* min,
+                                      float* max) const {
+  CPDF_ColorSpace::GetDefaultValue(iComponent, value, min, max);
+
+  // The transform of any other profile takes 0 to 1, whatever the /Range is.
+  // An image can have more components than its profile.
+  const size_t index = static_cast<size_t>(iComponent) * 2;
+  if (!profile_->IsLab() || index >= ranges_.size() ||
+      ranges_[index] > ranges_[index + 1]) {
+    return;
+  }
+  *min = ranges_[index];
+  *max = ranges_[index + 1];
+}
+
 RetainPtr<CPDF_IccProfile> CPDF_ICCBasedCS::GetIccProfile() const {
   return profile_;
 }
@@ -993,8 +1009,9 @@ void CPDF_ICCBasedCS::TranslateImageLine(pdfium::span<uint8_t> dest_span,
                                          int pixels,
                                          int image_width,
                                          int image_height,
-                                         bool bTransMask) const {
-  CHECK(!bTransMask);  // Only applies to CMYK colorspaces.
+                                         bool is_transparency_mask) const {
+  // Transparency masks are only used with CMYK colorspaces, not ICCBased.
+  CHECK(!is_transparency_mask);
 
   if (profile_->IsSRGB()) {
     fxcodec::ReverseRGB(dest_span, src_span, pixels);

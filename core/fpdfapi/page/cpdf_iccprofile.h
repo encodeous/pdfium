@@ -29,6 +29,8 @@ class CPDF_IccProfile final : public Retainable {
   bool IsSupported() const { return !!transform_; }
   uint32_t GetComponents() const { return src_components_; }
 
+  // Whether the source values are L*, a* and b*, not 0 to 1.
+  bool IsLab() const;
   bool IsNormal() const;
   void Translate(pdfium::span<const float> src_values,
                  pdfium::span<float, 3> dest_values);

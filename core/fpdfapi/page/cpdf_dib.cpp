@@ -164,10 +164,6 @@ bool CPDF_DIB::Load() {
   return ContinueInternal();
 }
 
-bool CPDF_DIB::ContinueToLoadMask() {
-  return ContinueInternal();
-}
-
 bool CPDF_DIB::ContinueInternal() {
   if (image_mask_) {
     SetMaskProperties();
@@ -213,11 +209,9 @@ CPDF_DIB::LoadState CPDF_DIB::StartLoadDIBBase(
     bool bHasMask,
     const CPDF_Dictionary* pFormResources,
     const CPDF_Dictionary* pPageResources,
-    bool bStdCS,
     CPDF_ColorSpace::Family GroupFamily,
     bool bLoadMask,
     const CFX_Size& max_size_required) {
-  std_cs_ = bStdCS;
   has_mask_ = bHasMask;
   group_family_ = GroupFamily;
   load_mask_ = bLoadMask;
@@ -242,9 +236,7 @@ CPDF_DIB::LoadState CPDF_DIB::StartLoadDIBBase(
     return LoadState::kFail;
   }
 
-  // For this call only: a load that resumes can run on another thread.
-  CPDF_ColorSpace::ScopedStdConversion conversion(std_cs_ && color_space_);
-  if (!ContinueToLoadMask()) {
+  if (!ContinueInternal()) {
     return LoadState::kFail;
   }
 
@@ -330,9 +322,6 @@ CPDF_DIB::LoadState CPDF_DIB::ContinueLoadDIBBase(PauseIndicatorIface* pPause) {
       status_ = LoadState::kContinue;
     }
   }
-  if (iContinueStatus == LoadState::kContinue) {
-    return LoadState::kContinue;
-  }
   return iContinueStatus;
 }
 
@@ -387,6 +376,11 @@ bool CPDF_DIB::LoadColorInfo(const CPDF_Dictionary* pFormResources,
   // decoded.
   components_ = color_space_->ComponentCount();
   family_ = color_space_->GetFamily();
+  if (family_ == CPDF_ColorSpace::Family::kPattern) {
+    // Per ISO 32000-1:2008, section 8.9.5.1, table 89, the ColorSpace entry of
+    // an image dictionary can be any type of color space except Pattern.
+    return false;
+  }
   if (family_ == CPDF_ColorSpace::Family::kICCBased && pCSObj->IsName()) {
     ByteString cs = pCSObj->GetString();
     if (cs == "DeviceGray") {
@@ -419,6 +413,10 @@ bool CPDF_DIB::GetDecodeAndMaskArray() {
   const int max_data = (1 << bpc_) - 1;
   RetainPtr<const CPDF_Array> pDecode = dict_->GetArrayFor("Decode");
   if (pDecode) {
+    // The 8-bit path of a Lab profile reads a* and b* from -128 to 127, not
+    // from the /Range. So a /Decode that repeats the /Range does not select it.
+    RetainPtr<CPDF_IccProfile> profile = color_space_->GetIccProfile();
+    const bool is_lab_profile = profile && profile->IsLab();
     for (uint32_t i = 0; i < components_; i++) {
       comp_data_[i].decode_min_ = pDecode->GetFloatAt(i * 2);
       float max = pDecode->GetFloatAt(i * 2 + 1);
@@ -429,6 +427,9 @@ bool CPDF_DIB::GetDecodeAndMaskArray() {
       color_space_->GetDefaultValue(i, &def_value, &def_min, &def_max);
       if (family_ == CPDF_ColorSpace::Family::kIndexed) {
         def_max = max_data;
+      } else if (is_lab_profile) {
+        def_min = 0.0f;
+        def_max = 1.0f;
       }
       if (def_min != comp_data_[i].decode_min_ || def_max != max) {
         default_decode_ = false;
@@ -677,6 +678,15 @@ bool CPDF_DIB::CreateDCTDecoder(pdfium::span<const uint8_t> src_span,
 
 RetainPtr<CFX_DIBitmap> CPDF_DIB::LoadJpxBitmap(
     uint8_t resolution_levels_to_skip) {
+  if (image_mask_) {
+    CHECK(!color_space_);
+    CHECK_EQ(1u, bpc_);
+    CHECK_EQ(1u, components_);
+
+    // Keep full resolution for 1-bit masks.
+    resolution_levels_to_skip = 0;
+  }
+
   std::unique_ptr<CJPX_Decoder> decoder =
       CJPX_Decoder::Create(stream_acc_->GetSpan(),
                            ColorSpaceOptionFromColorSpace(color_space_.Get()),
@@ -707,6 +717,25 @@ RetainPtr<CFX_DIBitmap> CPDF_DIB::LoadJpxBitmap(
   if (static_cast<int>(image_info.width) < GetWidth() ||
       static_cast<int>(image_info.height) < GetHeight()) {
     return nullptr;
+  }
+
+  if (image_mask_) {
+    // ISO 32000-1:2008 section 7.4.9: JPX masks must be 1-channel, 1-bit.
+    if (!decoder->CanDecode1bpp()) {
+      return nullptr;
+    }
+
+    auto result_bitmap = pdfium::MakeRetain<CFX_DIBitmap>();
+    if (!result_bitmap->Create(image_info.width, image_info.height,
+                               FXDIB_Format::k1bppMask)) {
+      return nullptr;
+    }
+
+    if (!decoder->Decode1bpp(result_bitmap->GetWritableBuffer(),
+                             result_bitmap->GetPitch())) {
+      return nullptr;
+    }
+    return result_bitmap;
   }
 
   auto maybe_conversion =
@@ -887,8 +916,7 @@ CPDF_DIB::LoadState CPDF_DIB::StartLoadMask() {
   }
 
   RetainPtr<const CPDF_Array> pMatte = mask->GetDict()->GetArrayFor("Matte");
-  if (pMatte && color_space_ && family_ != CPDF_ColorSpace::Family::kPattern &&
-      pMatte->size() == components_ &&
+  if (pMatte && color_space_ && pMatte->size() == components_ &&
       color_space_->ComponentCount() <= components_) {
     std::vector<float> colors =
         ReadArrayElementsToVector(pMatte.Get(), components_);
@@ -930,7 +958,7 @@ CPDF_DIB::LoadState CPDF_DIB::StartLoadMaskDIB(
     RetainPtr<const CPDF_Stream> mask_stream) {
   mask_ = pdfium::MakeRetain<CPDF_DIB>(document_, std::move(mask_stream));
   LoadState ret =
-      mask_->StartLoadDIBBase(false, nullptr, nullptr, true,
+      mask_->StartLoadDIBBase(false, nullptr, nullptr,
                               CPDF_ColorSpace::Family::kUnknown, false, {0, 0});
   if (ret == LoadState::kContinue) {
     if (status_ == LoadState::kFail) {
@@ -950,7 +978,7 @@ CPDF_DIB::LoadState CPDF_DIB::StartLoadMaskDIB(
 }
 
 void CPDF_DIB::LoadPalette() {
-  if (!color_space_ || family_ == CPDF_ColorSpace::Family::kPattern) {
+  if (!color_space_) {
     return;
   }
 
@@ -1099,7 +1127,7 @@ void CPDF_DIB::TranslateScanline24bpp(
       rgb.red = (1.0f - color_values[0]) * k;
       rgb.green = (1.0f - color_values[1]) * k;
       rgb.blue = (1.0f - color_values[2]) * k;
-    } else if (family_ != CPDF_ColorSpace::Family::kPattern) {
+    } else {
       rgb = color_space_->GetRGBOrZerosOnError(color_values);
     }
     const float R = std::clamp(rgb.red, 0.0f, 1.0f);

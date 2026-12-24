@@ -240,14 +240,20 @@ std::unique_ptr<CFX_Path> ConvertOutline(const skrifa::Outline& outline) {
 }
 
 #if defined(PDF_ENABLE_FREETYPE)
-void CloseContours(pdfium::span<FT_Vector> points,
+bool CloseContours(pdfium::span<const FT_Vector> points,
                    std::vector<uint16_t>& contours) {
-  if (!points.empty()) {
-    uint16_t last = static_cast<uint16_t>(points.size() - 1);
-    if (contours.empty() || contours.back() != last) {
-      contours.push_back(last);
-    }
+  if (points.empty()) {
+    return true;
   }
+  pdfium::CheckedNumeric<uint16_t> last = points.size() - 1;
+  if (!last.IsValid()) {
+    return false;
+  }
+  uint16_t last_val = last.ValueOrDie();
+  if (contours.empty() || contours.back() != last_val) {
+    contours.push_back(last_val);
+  }
+  return true;
 }
 
 struct ConvertedFTOutline {
@@ -283,7 +289,9 @@ ConvertedFTOutline ConvertToFTOutline(const skrifa::Outline& outline,
         if (point_idx >= outline.points.size()) {
           break;
         }
-        CloseContours(result.points, result.contours);
+        if (!CloseContours(result.points, result.contours)) {
+          return {};
+        }
         std::optional<FT_Vector> pt =
             ToFTVector(outline.points[point_idx++], scaled_matrix);
         if (!pt.has_value()) {
@@ -348,11 +356,15 @@ ConvertedFTOutline ConvertToFTOutline(const skrifa::Outline& outline,
         break;
       }
       case skrifa::PathVerb::Close:
-        CloseContours(result.points, result.contours);
+        if (!CloseContours(result.points, result.contours)) {
+          return {};
+        }
         break;
     }
   }
-  CloseContours(result.points, result.contours);
+  if (!CloseContours(result.points, result.contours)) {
+    return {};
+  }
   return result;
 }
 #endif  // defined(PDF_ENABLE_FREETYPE)
@@ -512,7 +524,7 @@ std::optional<FT_Matrix> ComputeFTMatrix(const CFX_Matrix& matrix,
 
 // Sets the given transform on the FaceRec, and resets it to the identity when
 // it goes out of scope.
-class ScopedFaceTransform {
+class [[maybe_unused, nodiscard]] ScopedFaceTransform {
  public:
   FX_STACK_ALLOCATED();
 
@@ -677,6 +689,14 @@ wchar_t CFX_Face::UnicodeFromAdobeName(const char* name) {
 #endif  // defined(PDF_ENABLE_FREETYPE)
   NOTREACHED();
 }
+
+#if defined(PDF_ENABLE_FONTATIONS) && defined(PDF_ENABLE_FREETYPE)
+// static
+bool CFX_Face::CloseContoursForTesting(pdfium::span<const FT_Vector> points,
+                                       std::vector<uint16_t>& contours) {
+  return CloseContours(points, contours);
+}
+#endif  // defined(PDF_ENABLE_FONTATIONS) && defined(PDF_ENABLE_FREETYPE)
 
 // static
 ByteString CFX_Face::AdobeNameFromUnicode(wchar_t unicode) {
@@ -1110,9 +1130,16 @@ std::unique_ptr<CFX_GlyphBitmap> CFX_Face::RenderGlyph(
       return nullptr;
     }
 
+    pdfium::CheckedNumeric<unsigned short> n_points = converted.points.size();
+    pdfium::CheckedNumeric<unsigned short> n_contours =
+        converted.contours.size();
+    if (!n_points.IsValid() || !n_contours.IsValid()) {
+      return nullptr;
+    }
+
     FT_Outline ft_outline;
-    ft_outline.n_points = static_cast<short>(converted.points.size());
-    ft_outline.n_contours = static_cast<short>(converted.contours.size());
+    ft_outline.n_points = n_points.ValueOrDie();
+    ft_outline.n_contours = n_contours.ValueOrDie();
     ft_outline.points = converted.points.data();
     ft_outline.tags = converted.tags.data();
     ft_outline.contours = converted.contours.data();

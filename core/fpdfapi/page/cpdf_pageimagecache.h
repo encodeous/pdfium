@@ -45,7 +45,6 @@ class CPDF_PageImageCache {
   struct Context {
     const CPDF_Dictionary* form_resources = nullptr;
     const CPDF_Dictionary* page_resources = nullptr;
-    bool std_cs = false;
     CPDF_ColorSpace::Family family = CPDF_ColorSpace::Family::kUnknown;
     bool load_mask = false;
 

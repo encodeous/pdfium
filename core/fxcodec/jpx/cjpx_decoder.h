@@ -50,6 +50,9 @@ class CJPX_Decoder {
       bool strict_mode);
 
   static void Sycc420ToRgbForTesting(opj_image_t* img);
+  static void Sycc422ToRgbForTesting(opj_image_t* img);
+  static void Sycc444ToRgbForTesting(opj_image_t* img);
+  static void ColorSyccToRgbForTesting(opj_image_t* img);
 
   ~CJPX_Decoder();
 
@@ -84,6 +87,14 @@ class CJPX_Decoder {
               uint32_t pitch,
               bool swap_rgb,
               uint32_t component_count);
+
+  // Returns true if StartDecode() succeeded for a 1-channel, 1-bit image.
+  bool CanDecode1bpp() const;
+
+  // Decodes a 1-channel, 1-bit image into 1bpp MSB-first scanlines. Sets a bit
+  // when the sample is positive after offsetting signed samples. `pitch` must
+  // be at least the 32-bit-aligned scanline pitch.
+  bool Decode1bpp(pdfium::span<uint8_t> dest_buf, uint32_t pitch) const;
 
  private:
   struct CodecDeleter {
