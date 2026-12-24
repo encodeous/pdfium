@@ -217,6 +217,10 @@ class CPDF_ICCBasedCS final : public CPDF_BasedCS {
   // CPDF_ColorSpace:
   std::optional<FX_RGB_STRUCT<float>> GetRGB(
       pdfium::span<const float> pBuf) const override;
+  void GetDefaultValue(int iComponent,
+                       float* value,
+                       float* min,
+                       float* max) const override;
   RetainPtr<CPDF_IccProfile> GetIccProfile() const override;
   void TranslateImageLine(pdfium::span<uint8_t> dest_span,
                           pdfium::span<const uint8_t> src_span,
@@ -977,6 +981,23 @@ std::optional<FX_RGB_STRUCT<float>> CPDF_ICCBasedCS::GetRGB(
     return base_cs_->GetRGB(pBuf);
   }
   return FX_RGB_STRUCT<float>{};
+}
+
+void CPDF_ICCBasedCS::GetDefaultValue(int iComponent,
+                                      float* value,
+                                      float* min,
+                                      float* max) const {
+  CPDF_ColorSpace::GetDefaultValue(iComponent, value, min, max);
+
+  // The transform of any other profile takes 0 to 1, whatever the /Range is.
+  // An image can have more components than its profile.
+  const size_t index = static_cast<size_t>(iComponent) * 2;
+  if (!profile_->IsLab() || index >= ranges_.size() ||
+      ranges_[index] > ranges_[index + 1]) {
+    return;
+  }
+  *min = ranges_[index];
+  *max = ranges_[index + 1];
 }
 
 RetainPtr<CPDF_IccProfile> CPDF_ICCBasedCS::GetIccProfile() const {

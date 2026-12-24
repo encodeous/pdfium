@@ -36,6 +36,7 @@ class IccTransform {
                          int32_t pixels);
 
   size_t components() const { return src_components_; }
+  bool IsLab() const { return lab_; }
   bool IsNormal() const { return normal_; }
 
   static bool IsValidIccComponents(int components);

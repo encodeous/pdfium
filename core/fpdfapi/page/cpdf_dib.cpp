@@ -413,6 +413,10 @@ bool CPDF_DIB::GetDecodeAndMaskArray() {
   const int max_data = (1 << bpc_) - 1;
   RetainPtr<const CPDF_Array> pDecode = dict_->GetArrayFor("Decode");
   if (pDecode) {
+    // The 8-bit path of a Lab profile reads a* and b* from -128 to 127, not
+    // from the /Range. So a /Decode that repeats the /Range does not select it.
+    RetainPtr<CPDF_IccProfile> profile = color_space_->GetIccProfile();
+    const bool is_lab_profile = profile && profile->IsLab();
     for (uint32_t i = 0; i < components_; i++) {
       comp_data_[i].decode_min_ = pDecode->GetFloatAt(i * 2);
       float max = pDecode->GetFloatAt(i * 2 + 1);
@@ -423,6 +427,9 @@ bool CPDF_DIB::GetDecodeAndMaskArray() {
       color_space_->GetDefaultValue(i, &def_value, &def_min, &def_max);
       if (family_ == CPDF_ColorSpace::Family::kIndexed) {
         def_max = max_data;
+      } else if (is_lab_profile) {
+        def_min = 0.0f;
+        def_max = 1.0f;
       }
       if (def_min != comp_data_[i].decode_min_ || def_max != max) {
         default_decode_ = false;

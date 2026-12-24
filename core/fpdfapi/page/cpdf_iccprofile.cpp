@@ -47,6 +47,10 @@ CPDF_IccProfile::CPDF_IccProfile(RetainPtr<const CPDF_StreamAcc> stream_acc,
 
 CPDF_IccProfile::~CPDF_IccProfile() = default;
 
+bool CPDF_IccProfile::IsLab() const {
+  return transform_ && transform_->IsLab();
+}
+
 bool CPDF_IccProfile::IsNormal() const {
   return transform_->IsNormal();
 }
